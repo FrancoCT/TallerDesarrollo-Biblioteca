@@ -262,4 +262,14 @@ class NotificacionServiceTest {
         assertInvalido(codigoVerificacion(null));
         assertInvalido(codigoVerificacion("12ab56"));
     }
+
+    @Test
+    void codigoDeActivacionTambienSeGuardaOculto() {
+        servicio.procesar(new EventoRecibido(ID, "CODIGO_ACTIVACION", LocalDateTime.now(), 12, "marco.quispe@unu.edu.pe",
+                "Marco Quispe Lazo", null, null, null, null, null, null, null, "864200", 1440));
+
+        Notificacion n = guardada();
+        assertThat(n.getTipo()).isEqualTo(TipoEvento.CODIGO_ACTIVACION);
+        assertThat(n.getMensaje()).doesNotContain("864200").contains("******");
+    }
 }

@@ -13,6 +13,7 @@ import CambiarContrasena from './pages/CambiarContrasena';
 import Catalogo from './pages/Catalogo';
 import GuiaEstilo from './pages/GuiaEstilo';
 import Ingresar from './pages/Ingresar';
+import Activar from './pages/Activar';
 import Recuperar from './pages/Recuperar';
 import Registro from './pages/Registro';
 import Inicio from './pages/Inicio';
@@ -38,6 +39,7 @@ export default function App() {
       {/* Autoservicio de la cuenta (fase 3): sin pasar por el bibliotecario */}
       <Route path="/registro" element={<Registro />} />
       <Route path="/recuperar" element={<Recuperar />} />
+      <Route path="/activar" element={<Activar />} />
       <Route path="/estilo" element={<GuiaEstilo />} />
       <Route path="/sin-permiso" element={<SinPermiso />} />
       <Route

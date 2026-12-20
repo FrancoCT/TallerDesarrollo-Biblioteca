@@ -36,6 +36,12 @@ public class AuthController {
         return cuentaService.verificar(request.codigoUniversitario(), request.codigo());
     }
 
+    // Bibliotecario dado de alta por otro bibliotecario: crea su contraseña con el código e inicia sesión
+    @PostMapping("/activar")
+    public LoginResponse activar(@Valid @RequestBody ActivacionRequest request) {
+        return cuentaService.activar(request.codigoUniversitario(), request.codigo(), request.password());
+    }
+
     @PostMapping("/reenviar-codigo")
     public RegistroResponse reenviarCodigo(@Valid @RequestBody ReenvioRequest request) {
         return cuentaService.reenviarCodigo(request.codigoUniversitario());

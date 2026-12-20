@@ -70,10 +70,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Autoservicio: ingresar, registrarse, verificar el correo y recuperar la contraseña
                 .requestMatchers(HttpMethod.POST, "/api/auth/**").permitAll()
-                // El bibliotecario ya no crea, edita ni restablece cuentas: solo las consulta y las activa/desactiva
+                // El bibliotecario no crea cuentas de lectores: las consulta, las activa/desactiva y da de alta a otros bibliotecarios
                 .requestMatchers(HttpMethod.GET, "/api/usuarios/codigo/**").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/usuarios").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.PATCH, "/api/usuarios/*/estado").hasRole("BIBLIOTECARIO")
+                .requestMatchers(HttpMethod.POST, "/api/usuarios/bibliotecarios").hasRole("BIBLIOTECARIO")
                 // GET /api/usuarios/{id} y PATCH /{id}/password: autenticado; el controlador verifica que sea el propio usuario
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth

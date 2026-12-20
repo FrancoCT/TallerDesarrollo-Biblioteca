@@ -143,6 +143,9 @@ export default function Ingresar() {
         <span>
           ¿Eres alumno o docente de la UNU y no tienes cuenta? <Link to="/registro">Crea tu cuenta</Link>
         </span>
+        <span>
+          ¿La biblioteca te dio de alta como bibliotecario? <Link to="/activar">Activa tu cuenta</Link>
+        </span>
       </div>
     </PantallaAcceso>
   );

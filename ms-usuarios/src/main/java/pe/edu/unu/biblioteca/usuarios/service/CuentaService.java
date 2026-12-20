@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.usuarios.dto.LoginResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.RegistroResponse;
-import pe.edu.unu.biblioteca.usuarios.entity.Padron;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronAlumno;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronPersonal;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronPersonal.Cargo;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Verificacion;
@@ -18,7 +20,8 @@ import pe.edu.unu.biblioteca.usuarios.event.CodigoCuentaEvento;
 import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.usuarios.repository.PadronRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.PadronAlumnoRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.PadronPersonalRepository;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
 import pe.edu.unu.biblioteca.usuarios.repository.VerificacionRepository;
 
@@ -26,23 +29,28 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 // Autoservicio de la cuenta (rediseño, fase 3). Nadie depende del bibliotecario:
-//  1. registro: el alumno o docente prueba que es de la UNU (código + DNI contra el padrón) y recibe un
-//     código en su correo INSTITUCIONAL; solo quien lee ese correo puede activar la cuenta.
+//  1. registro: el alumno (padrón de alumnos) o el docente (padrón de personal) prueba que es de la UNU con
+//     código + DNI y recibe un código en su correo INSTITUCIONAL; solo quien lee ese correo activa la cuenta.
 //  2. verificación: con el código la cuenta queda activa, se avisa a los demás servicios y se inicia sesión.
 //  3. recuperación: código al correo de la cuenta para poner una contraseña nueva.
+//  4. bibliotecarios: no se registran solos. Otro bibliotecario los da de alta (deben figurar en el padrón de
+//     personal con ese cargo) y ellos crean su contraseña con el código que llega a su correo institucional.
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CuentaService {
 
     static final int MINUTOS_VIGENCIA = 15;
+    static final int MINUTOS_ACTIVACION = 24 * 60;   // la invitación puede leerse al día siguiente
     static final int MAX_INTENTOS = 5;
     static final int SEGUNDOS_ENTRE_ENVIOS = 60;
 
     private final UsuarioRepository usuarioRepository;
-    private final PadronRepository padronRepository;
+    private final PadronAlumnoRepository padronAlumnos;
+    private final PadronPersonalRepository padronPersonal;
     private final VerificacionRepository verificacionRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
@@ -52,30 +60,74 @@ public class CuentaService {
 
     // ---------- 1. Registro ----------
 
+    // Datos que se copian del padrón a la cuenta (nadie los escribe a mano)
+    record DatosPadron(String codigo, String dni, String nombres, String apellidos, String correo, TipoUsuario tipo) {
+        static DatosPadron de(PadronAlumno a) {
+            return new DatosPadron(a.getCodigoUniversitario(), a.getDni(), a.getNombres(), a.getApellidos(),
+                    a.getCorreoInstitucional(), TipoUsuario.ALUMNO);
+        }
+
+        static DatosPadron de(PadronPersonal p, TipoUsuario tipo) {
+            return new DatosPadron(p.getCodigo(), p.getDni(), p.getNombres(), p.getApellidos(),
+                    p.getCorreoInstitucional(), tipo);
+        }
+    }
+
+    // Alumno matriculado (padrón de alumnos) o docente en actividad (padrón de personal)
+    private DatosPadron lectorDelPadron(String codigo, String dni) {
+        PadronAlumno a = padronAlumnos.findById(codigo).filter(x -> x.getDni().equals(dni)).orElse(null);
+        if (a != null) {
+            if (!Boolean.TRUE.equals(a.getMatriculado())) {
+                throw new ReglaNegocioException("NO_VIGENTE", "No figuras como alumno matriculado en el periodo " + a.getPeriodo());
+            }
+            return DatosPadron.de(a);
+        }
+        PadronPersonal p = padronPersonal.findById(codigo).filter(x -> x.getDni().equals(dni))
+                .orElseThrow(() -> new ReglaNegocioException("NO_FIGURA_EN_PADRON",
+                        "El código y el DNI no coinciden con el padrón de alumnos ni con el de docentes de la UNU"));
+        if (p.getCargo() == Cargo.BIBLIOTECARIO) {
+            throw new ReglaNegocioException("SOLO_LECTORES",
+                    "Las cuentas de bibliotecario las da de alta la biblioteca; revisa tu correo institucional");
+        }
+        if (p.getCargo() != Cargo.DOCENTE) {
+            throw new ReglaNegocioException("SOLO_LECTORES", "Solo alumnos y docentes pueden crear una cuenta en la biblioteca");
+        }
+        if (!Boolean.TRUE.equals(p.getEnActividad())) {
+            throw new ReglaNegocioException("NO_VIGENTE", "No figuras como docente en actividad en la UNU");
+        }
+        return DatosPadron.de(p, TipoUsuario.DOCENTE);
+    }
+
+    private static Usuario nuevaCuenta(DatosPadron d) {
+        Usuario u = new Usuario();
+        u.setCodigoUniversitario(d.codigo());
+        u.setDni(d.dni());
+        u.setNombres(d.nombres());
+        u.setApellidos(d.apellidos());
+        u.setCorreo(d.correo());
+        u.setTipo(d.tipo());
+        u.setEstado(true);
+        u.setDebeCambiarPassword(false);   // la contraseña la elige el propio usuario
+        u.setIntentosFallidos(0);
+        return u;
+    }
+
+    private Usuario guardar(Usuario u) {
+        try {
+            return usuarioRepository.saveAndFlush(u);
+        } catch (DataIntegrityViolationException e) {
+            throw new ReglaNegocioException("DATO_DUPLICADO",
+                    "Ya existe una cuenta con ese DNI o correo; acércate a la biblioteca");
+        }
+    }
+
     @Transactional
     public RegistroResponse registrar(String codigoUniversitario, String dni, String password) {
-        Padron p = padronRepository.findById(codigoUniversitario)
-                .filter(x -> x.getDni().equals(dni))
-                .orElseThrow(() -> new ReglaNegocioException("NO_FIGURA_EN_PADRON",
-                        "El código universitario y el DNI no coinciden con el padrón de la UNU"));
-        if (!Boolean.TRUE.equals(p.getVigente())) {
-            throw new ReglaNegocioException("NO_VIGENTE", p.getTipo() == TipoUsuario.DOCENTE
-                    ? "No figuras como docente en actividad en el periodo " + p.getPeriodo()
-                    : "No figuras como alumno matriculado en el periodo " + p.getPeriodo());
-        }
+        DatosPadron d = lectorDelPadron(codigoUniversitario, dni);
 
         Usuario u = usuarioRepository.findByCodigoUniversitario(codigoUniversitario).orElse(null);
         if (u == null) {
-            u = new Usuario();
-            u.setCodigoUniversitario(p.getCodigoUniversitario());
-            u.setDni(p.getDni());
-            u.setNombres(p.getNombres());
-            u.setApellidos(p.getApellidos());
-            u.setCorreo(p.getCorreoInstitucional());
-            u.setTipo(p.getTipo());
-            u.setEstado(true);
-            u.setDebeCambiarPassword(false);   // la contraseña la eligió el propio usuario
-            u.setIntentosFallidos(0);
+            u = nuevaCuenta(d);
         } else if (!pendiente(u, Proposito.REGISTRO)) {
             throw new ReglaNegocioException("YA_REGISTRADO", "Ya tienes una cuenta. Ingresa con tu correo "
                     + enmascarar(u.getCorreo()) + " o recupera tu contraseña");
@@ -83,14 +135,9 @@ public class CuentaService {
         // Si la cuenta existía sin verificar (registro a medias, o alguien usó tus datos), se reemplaza la
         // contraseña y se manda un código nuevo: solo el dueño del correo institucional podrá activarla.
         u.setPassword(passwordEncoder.encode(password));
-        try {
-            u = usuarioRepository.saveAndFlush(u);
-        } catch (DataIntegrityViolationException e) {
-            throw new ReglaNegocioException("DATO_DUPLICADO",
-                    "Ya existe una cuenta con ese DNI o correo; acércate a la biblioteca");
-        }
+        u = guardar(u);
         enviarCodigo(u, Proposito.REGISTRO);
-        return new RegistroResponse(u.getCodigoUniversitario(), enmascarar(u.getCorreo()), MINUTOS_VIGENCIA);
+        return respuesta(u, Proposito.REGISTRO);
     }
 
     // ---------- 2. Verificación ----------
@@ -102,8 +149,9 @@ public class CuentaService {
                 .orElseThrow(() -> sinCodigoPendiente("No hay un registro pendiente para ese código universitario"));
         Verificacion v = verificacionRepository.findById(u.getCodigo())
                 .filter(x -> x.getProposito() == Proposito.REGISTRO)
-                .orElseThrow(() -> sinCodigoPendiente("Tu cuenta ya está verificada; ingresa con tu correo "
-                        + enmascarar(u.getCorreo())));
+                .orElseThrow(() -> sinCodigoPendiente(pendiente(u, Proposito.ACTIVACION)
+                        ? "Tu cuenta la dio de alta la biblioteca: actívala creando tu contraseña"
+                        : "Tu cuenta ya está verificada; ingresa con tu correo " + enmascarar(u.getCorreo())));
         comprobar(v, codigo);
 
         verificacionRepository.delete(v);
@@ -116,10 +164,11 @@ public class CuentaService {
     @Transactional
     public RegistroResponse reenviarCodigo(String codigoUniversitario) {
         Usuario u = usuarioRepository.findByCodigoUniversitario(codigoUniversitario)
-                .filter(x -> pendiente(x, Proposito.REGISTRO))
+                .filter(this::sinVerificar)
                 .orElseThrow(() -> sinCodigoPendiente("No hay un registro pendiente para ese código universitario"));
-        enviarCodigo(u, Proposito.REGISTRO);
-        return new RegistroResponse(u.getCodigoUniversitario(), enmascarar(u.getCorreo()), MINUTOS_VIGENCIA);
+        Proposito proposito = pendiente(u, Proposito.ACTIVACION) ? Proposito.ACTIVACION : Proposito.REGISTRO;
+        enviarCodigo(u, proposito);
+        return respuesta(u, proposito);
     }
 
     // ---------- 3. Recuperación de contraseña ----------
@@ -129,7 +178,7 @@ public class CuentaService {
     public void recuperar(String correo) {
         usuarioRepository.findByCorreo(correo.trim())
                 .filter(u -> Boolean.TRUE.equals(u.getEstado()))
-                .filter(u -> !pendiente(u, Proposito.REGISTRO))
+                .filter(u -> !sinVerificar(u))
                 .ifPresent(u -> {
                     try {
                         enviarCodigo(u, Proposito.RECUPERACION);
@@ -156,7 +205,69 @@ public class CuentaService {
         usuarioRepository.save(u);
     }
 
+    // ---------- 4. Bibliotecarios: alta por otro bibliotecario + activación por correo ----------
+
+    // Solo se escribe el código: el resto sale del padrón de personal (cargo BIBLIOTECARIO y en actividad).
+    // Si ya se dio de alta y aún no la activa, se le envía un código nuevo.
+    @Transactional
+    public RegistroResponse altaBibliotecario(String codigo) {
+        PadronPersonal p = padronPersonal.findById(codigo)
+                .filter(x -> x.getCargo() == Cargo.BIBLIOTECARIO)
+                .orElseThrow(() -> new ReglaNegocioException("NO_FIGURA_EN_PADRON",
+                        "Ese código no figura como bibliotecario en el padrón de personal de la UNU"));
+        if (!Boolean.TRUE.equals(p.getEnActividad())) {
+            throw new ReglaNegocioException("NO_VIGENTE", "Esa persona no figura en actividad en el padrón de personal");
+        }
+        Usuario u = usuarioRepository.findByCodigoUniversitario(codigo).orElse(null);
+        if (u == null) {
+            u = nuevaCuenta(DatosPadron.de(p, TipoUsuario.BIBLIOTECARIO));
+            // Nadie conoce esta contraseña: la cuenta no sirve hasta que su dueño cree la suya con el código
+            u.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+            u = guardar(u);
+        } else if (!pendiente(u, Proposito.ACTIVACION)) {
+            throw new ReglaNegocioException("YA_REGISTRADO", "Esa persona ya tiene una cuenta");
+        }
+        enviarCodigo(u, Proposito.ACTIVACION);
+        log.info("Bibliotecario {} dado de alta; falta que active su cuenta", u.getCodigo());
+        return respuesta(u, Proposito.ACTIVACION);
+    }
+
+    // El bibliotecario dado de alta crea su contraseña con el código de su correo e inicia sesión
+    @Transactional(noRollbackFor = DatoInvalidoException.class)
+    public LoginResponse activar(String codigoUniversitario, String codigo, String password) {
+        Usuario u = usuarioRepository.findByCodigoUniversitario(codigoUniversitario)
+                .orElseThrow(() -> sinCodigoPendiente("No hay una cuenta por activar con ese código"));
+        Verificacion v = verificacionRepository.findById(u.getCodigo())
+                .filter(x -> x.getProposito() == Proposito.ACTIVACION)
+                .orElseThrow(() -> sinCodigoPendiente("No hay una cuenta por activar con ese código"));
+        comprobar(v, codigo);
+
+        verificacionRepository.delete(v);
+        u.setPassword(passwordEncoder.encode(password));
+        u.setIntentosFallidos(0);
+        u.setBloqueadoHasta(null);
+        usuarioRepository.save(u);
+        eventos.publishEvent(UsuarioEvento.de(UsuarioEvento.Tipo.USUARIO_REGISTRADO, u, ahora()));
+        log.info("Cuenta {} activada", u.getCodigo());
+        return authService.sesionPara(u);
+    }
+
     // ---------- Apoyo ----------
+
+    private RegistroResponse respuesta(Usuario u, Proposito proposito) {
+        return new RegistroResponse(u.getCodigoUniversitario(), enmascarar(u.getCorreo()), minutosDe(proposito));
+    }
+
+    private static int minutosDe(Proposito proposito) {
+        return proposito == Proposito.ACTIVACION ? MINUTOS_ACTIVACION : MINUTOS_VIGENCIA;
+    }
+
+    // Cuenta creada pero nunca verificada (registro a medias o alta de bibliotecario sin activar)
+    private boolean sinVerificar(Usuario u) {
+        return verificacionRepository.findById(u.getCodigo())
+                .map(v -> v.getProposito() != Proposito.RECUPERACION)
+                .orElse(false);
+    }
 
     private boolean pendiente(Usuario u, Proposito proposito) {
         return verificacionRepository.findById(u.getCodigo())
@@ -175,11 +286,11 @@ public class CuentaService {
         v.setUsuCodigo(u.getCodigo());
         v.setProposito(proposito);
         v.setCodigoHash(passwordEncoder.encode(codigo));
-        v.setExpira(ahora.plusMinutes(MINUTOS_VIGENCIA));
+        v.setExpira(ahora.plusMinutes(minutosDe(proposito)));
         v.setIntentos(0);
         v.setEnviado(ahora);
         verificacionRepository.save(v);
-        eventos.publishEvent(CodigoCuentaEvento.de(proposito, u, codigo, MINUTOS_VIGENCIA, ahora));
+        eventos.publishEvent(CodigoCuentaEvento.de(proposito, u, codigo, minutosDe(proposito), ahora));
     }
 
     private void comprobar(Verificacion v, String codigo) {

@@ -11,7 +11,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import pe.edu.unu.biblioteca.usuarios.dto.LoginResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.RegistroResponse;
-import pe.edu.unu.biblioteca.usuarios.entity.Padron;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronAlumno;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronPersonal;
+import pe.edu.unu.biblioteca.usuarios.entity.PadronPersonal.Cargo;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Verificacion;
@@ -20,7 +22,8 @@ import pe.edu.unu.biblioteca.usuarios.event.CodigoCuentaEvento;
 import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.usuarios.repository.PadronRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.PadronAlumnoRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.PadronPersonalRepository;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
 import pe.edu.unu.biblioteca.usuarios.repository.VerificacionRepository;
 
@@ -44,7 +47,8 @@ class CuentaServiceTest {
     static final LocalDateTime AHORA = LocalDateTime.now(RELOJ);
 
     @Mock UsuarioRepository usuarioRepository;
-    @Mock PadronRepository padronRepository;
+    @Mock PadronAlumnoRepository padronAlumnos;
+    @Mock PadronPersonalRepository padronPersonal;
     @Mock VerificacionRepository verificacionRepository;
     @Mock AuthService authService;
     @Mock ApplicationEventPublisher eventos;
@@ -53,20 +57,31 @@ class CuentaServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CuentaService(usuarioRepository, padronRepository, verificacionRepository, ENCODER,
+        service = new CuentaService(usuarioRepository, padronAlumnos, padronPersonal, verificacionRepository, ENCODER,
                 authService, eventos, RELOJ);
     }
 
-    private Padron lucia(boolean vigente, TipoUsuario tipo) {
-        Padron p = new Padron();
+    private PadronAlumno lucia(boolean matriculada) {
+        PadronAlumno p = new PadronAlumno();
         p.setCodigoUniversitario("2026000101");
         p.setDni("71000101");
         p.setNombres("Lucía");
         p.setApellidos("Mendoza Ruiz");
         p.setCorreoInstitucional("lucia.mendoza@unu.edu.pe");
-        p.setTipo(tipo);
-        p.setVigente(vigente);
         p.setPeriodo("2026-II");
+        p.setMatriculado(matriculada);
+        return p;
+    }
+
+    private PadronPersonal personal(String codigo, Cargo cargo, boolean enActividad) {
+        PadronPersonal p = new PadronPersonal();
+        p.setCodigo(codigo);
+        p.setDni("71000105");
+        p.setNombres("Marco");
+        p.setApellidos("Quispe Lazo");
+        p.setCorreoInstitucional("marco.quispe@unu.edu.pe");
+        p.setCargo(cargo);
+        p.setEnActividad(enActividad);
         return p;
     }
 
@@ -120,7 +135,7 @@ class CuentaServiceTest {
 
     @Test
     void alumnoDelPadronSeRegistraConSusDatosYRecibeCodigoEnSuCorreoInstitucional() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(true)));
         when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.empty());
         guardadoConId(9);
 
@@ -155,12 +170,13 @@ class CuentaServiceTest {
     }
 
     @Test
-    void docenteSigueLaMismaLogicaQueElAlumno() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.DOCENTE)));
-        when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.empty());
+    void docenteDelPadronDePersonalSigueLaMismaLogicaQueElAlumno() {
+        when(padronAlumnos.findById("2019000103")).thenReturn(Optional.empty());
+        when(padronPersonal.findById("2019000103")).thenReturn(Optional.of(personal("2019000103", Cargo.DOCENTE, true)));
+        when(usuarioRepository.findByCodigoUniversitario("2019000103")).thenReturn(Optional.empty());
         guardadoConId(9);
 
-        service.registrar("2026000101", "71000101", "MiClave2026");
+        service.registrar("2019000103", "71000105", "MiClave2026");
 
         ArgumentCaptor<Usuario> cu = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).saveAndFlush(cu.capture());
@@ -169,7 +185,8 @@ class CuentaServiceTest {
 
     @Test
     void codigoQueNoEstaEnElPadronDa409() {
-        when(padronRepository.findById("2026000999")).thenReturn(Optional.empty());
+        when(padronAlumnos.findById("2026000999")).thenReturn(Optional.empty());
+        when(padronPersonal.findById("2026000999")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.registrar("2026000999", "71000101", "MiClave2026"))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -179,7 +196,8 @@ class CuentaServiceTest {
 
     @Test
     void dniQueNoCoincideConElPadronDa409() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(true)));
+        when(padronPersonal.findById("2026000101")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.registrar("2026000101", "70000002", "MiClave2026"))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -189,7 +207,7 @@ class CuentaServiceTest {
 
     @Test
     void alumnoNoMatriculadoDa409() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(false, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(false)));
 
         assertThatThrownBy(() -> service.registrar("2026000101", "71000101", "MiClave2026"))
                 .isInstanceOf(ReglaNegocioException.class)
@@ -199,7 +217,7 @@ class CuentaServiceTest {
 
     @Test
     void cuentaYaVerificadaDa409() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(true)));
         when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.of(cuenta(9)));
         when(verificacionRepository.findById(9)).thenReturn(Optional.empty());
 
@@ -214,7 +232,7 @@ class CuentaServiceTest {
     @Test
     void registroSinVerificarSePuedeRepetir() {
         Usuario u = cuenta(9);
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(true)));
         when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.of(u));
         when(verificacionRepository.findById(9)).thenReturn(Optional.of(pendiente(9, Proposito.REGISTRO, "111111")));
         when(usuarioRepository.saveAndFlush(u)).thenReturn(u);
@@ -241,7 +259,7 @@ class CuentaServiceTest {
 
     @Test
     void duplicadoEnLaBdDa409() {
-        when(padronRepository.findById("2026000101")).thenReturn(Optional.of(lucia(true, TipoUsuario.ALUMNO)));
+        when(padronAlumnos.findById("2026000101")).thenReturn(Optional.of(lucia(true)));
         when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.empty());
         when(usuarioRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk"));
 
@@ -389,5 +407,119 @@ class CuentaServiceTest {
     void enmascararDejaVerSoloElInicioDelCorreo() {
         assertThat(CuentaService.enmascarar("ana.rios@unu.edu.pe")).isEqualTo("an***@unu.edu.pe");
         assertThat(CuentaService.enmascarar("a@unu.edu.pe")).isEqualTo("a***@unu.edu.pe");
+    }
+
+    // ---------- Padrón de personal ----------
+
+    private void soloEnPersonal(String codigo, Cargo cargo, boolean enActividad) {
+        when(padronAlumnos.findById(codigo)).thenReturn(Optional.empty());
+        when(padronPersonal.findById(codigo)).thenReturn(Optional.of(personal(codigo, cargo, enActividad)));
+    }
+
+    @Test
+    void docenteQueYaNoLaboraDa409() {
+        soloEnPersonal("2012000107", Cargo.DOCENTE, false);
+
+        assertThatThrownBy(() -> service.registrar("2012000107", "71000105", "MiClave2026"))
+                .hasFieldOrPropertyWithValue("codigo", "NO_VIGENTE")
+                .hasMessageContaining("docente en actividad");
+    }
+
+    @Test
+    void bibliotecarioNoPuedeRegistrarseSolo() {
+        soloEnPersonal("2015000105", Cargo.BIBLIOTECARIO, true);
+
+        assertThatThrownBy(() -> service.registrar("2015000105", "71000105", "MiClave2026"))
+                .hasFieldOrPropertyWithValue("codigo", "SOLO_LECTORES")
+                .hasMessageContaining("las da de alta la biblioteca");
+        verifyNoInteractions(usuarioRepository, eventos);
+    }
+
+    @Test
+    void administrativoNoPuedeRegistrarse() {
+        soloEnPersonal("2016000106", Cargo.ADMINISTRATIVO, true);
+
+        assertThatThrownBy(() -> service.registrar("2016000106", "71000105", "MiClave2026"))
+                .hasFieldOrPropertyWithValue("codigo", "SOLO_LECTORES");
+    }
+
+    // ---------- Alta y activación de bibliotecarios ----------
+
+    @Test
+    void altaDeBibliotecarioCreaLaCuentaSinContrasenaConocidaYEnviaCodigoDeActivacion() {
+        when(padronPersonal.findById("2015000105")).thenReturn(Optional.of(personal("2015000105", Cargo.BIBLIOTECARIO, true)));
+        when(usuarioRepository.findByCodigoUniversitario("2015000105")).thenReturn(Optional.empty());
+        guardadoConId(12);
+
+        RegistroResponse r = service.altaBibliotecario("2015000105");
+
+        assertThat(r.correo()).isEqualTo("ma***@unu.edu.pe");
+        assertThat(r.minutosVigencia()).isEqualTo(24 * 60);
+        ArgumentCaptor<Usuario> cu = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).saveAndFlush(cu.capture());
+        assertThat(cu.getValue().getTipo()).isEqualTo(TipoUsuario.BIBLIOTECARIO);
+        assertThat(cu.getValue().getCorreo()).isEqualTo("marco.quispe@unu.edu.pe");
+
+        CodigoCuentaEvento e = eventoPublicado(CodigoCuentaEvento.class);
+        assertThat(e.tipo()).isEqualTo("CODIGO_ACTIVACION");
+        assertThat(e.routingKey()).isEqualTo("cuenta.codigo-activacion");
+        Verificacion v = verificacionGuardada();
+        assertThat(v.getProposito()).isEqualTo(Proposito.ACTIVACION);
+        assertThat(v.getExpira()).isEqualTo(AHORA.plusHours(24));
+        verify(eventos, never()).publishEvent(any(UsuarioEvento.class));   // aún no es una cuenta activa
+    }
+
+    @Test
+    void altaDeAlguienQueNoEsBibliotecarioDa409() {
+        when(padronPersonal.findById("2019000103")).thenReturn(Optional.of(personal("2019000103", Cargo.DOCENTE, true)));
+
+        assertThatThrownBy(() -> service.altaBibliotecario("2019000103"))
+                .hasFieldOrPropertyWithValue("codigo", "NO_FIGURA_EN_PADRON");
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    void altaDeBibliotecarioQueYaTieneCuentaDa409() {
+        when(padronPersonal.findById("2010000001")).thenReturn(Optional.of(personal("2010000001", Cargo.BIBLIOTECARIO, true)));
+        when(usuarioRepository.findByCodigoUniversitario("2010000001")).thenReturn(Optional.of(cuenta(1)));
+        when(verificacionRepository.findById(1)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.altaBibliotecario("2010000001"))
+                .hasFieldOrPropertyWithValue("codigo", "YA_REGISTRADO");
+    }
+
+    @Test
+    void activarCreaLaContrasenaAvisaEIniciaSesion() {
+        Usuario marco = cuenta(12);
+        marco.setTipo(TipoUsuario.BIBLIOTECARIO);
+        Verificacion v = pendiente(12, Proposito.ACTIVACION, "864200");
+        when(usuarioRepository.findByCodigoUniversitario("2015000105")).thenReturn(Optional.of(marco));
+        when(verificacionRepository.findById(12)).thenReturn(Optional.of(v));
+
+        service.activar("2015000105", "864200", "Marco2026x");
+
+        verify(verificacionRepository).delete(v);
+        assertThat(ENCODER.matches("Marco2026x", marco.getPassword())).isTrue();
+        assertThat(eventoPublicado(UsuarioEvento.class).tipo()).isEqualTo("USUARIO_REGISTRADO");
+        verify(authService).sesionPara(marco);
+    }
+
+    // El código de verificación de un registro no sirve para activar
+    @Test
+    void activarConCodigoDeRegistroNoSirve() {
+        when(usuarioRepository.findByCodigoUniversitario("2026000101")).thenReturn(Optional.of(cuenta(9)));
+        when(verificacionRepository.findById(9)).thenReturn(Optional.of(pendiente(9, Proposito.REGISTRO, "864200")));
+
+        assertThatThrownBy(() -> service.activar("2026000101", "864200", "Marco2026x"))
+                .hasFieldOrPropertyWithValue("codigo", "SIN_CODIGO_PENDIENTE");
+    }
+
+    @Test
+    void reenviarAUnaCuentaPorActivarMandaOtroCodigoDeActivacion() {
+        when(usuarioRepository.findByCodigoUniversitario("2015000105")).thenReturn(Optional.of(cuenta(12)));
+        when(verificacionRepository.findById(12)).thenReturn(Optional.of(pendiente(12, Proposito.ACTIVACION, "864200")));
+
+        assertThat(service.reenviarCodigo("2015000105").minutosVigencia()).isEqualTo(24 * 60);
+        assertThat(eventoPublicado(CodigoCuentaEvento.class).tipo()).isEqualTo("CODIGO_ACTIVACION");
     }
 }

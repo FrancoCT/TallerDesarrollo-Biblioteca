@@ -14,7 +14,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Contra la BD real (mysql-notificaciones, puerto 3310) con los 4 registros de prueba.
+// Contra la BD real (mysql-notificaciones, puerto 3310), que incluye los 4 registros de prueba.
 // El listener de RabbitMQ no arranca: estas pruebas no deben consumir notificaciones.q.
 @SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=false")
 @Transactional   // cada prueba hace rollback
@@ -22,9 +22,14 @@ class NotificacionRepositoryIntegracionTest {
 
     @Autowired NotificacionRepository repositorio;
 
+    // Se buscan por su id y no se cuentan las filas: el servicio en Docker agrega notificaciones reales
+    // a la misma BD cada vez que se usa el sistema
     @Test
-    void hayCuatroRegistrosDePrueba() {
-        assertThat(repositorio.count()).isEqualTo(4);
+    void estanLosCuatroRegistrosDePrueba() {
+        assertThat(java.util.stream.Stream.of("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222",
+                        "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444")
+                .map(repositorio::findByEventoId))
+                .allMatch(java.util.Optional::isPresent);
     }
 
     @Test

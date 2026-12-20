@@ -22,6 +22,10 @@ export const reenviarCodigo = (codigoUniversitario: string) =>
 export const pedirRecuperacion = (correo: string) =>
   pedir<{ mensaje: string }>('/api/auth/recuperar', { metodo: 'POST', cuerpo: { correo }, publica: true });
 
+// Bibliotecario dado de alta por otro: crea su contraseña con el código de su correo e inicia sesión
+export const activarCuenta = (codigoUniversitario: string, codigo: string, password: string) =>
+  pedir<LoginResponse>('/api/auth/activar', { metodo: 'POST', cuerpo: { codigoUniversitario, codigo, password }, publica: true });
+
 export const restablecerContrasena = (correo: string, codigo: string, passwordNueva: string) =>
   pedir<void>('/api/auth/restablecer', { metodo: 'POST', cuerpo: { correo, codigo, passwordNueva }, publica: true });
 
@@ -40,6 +44,10 @@ export function listarUsuarios(tipo: TipoUsuario | null, q: string) {
   const consulta = params.toString();
   return pedir<Usuario[]>(`/api/usuarios${consulta ? `?${consulta}` : ''}`);
 }
+
+// Alta de un bibliotecario del padrón de personal (solo su código); recibe un código para activar su cuenta
+export const altaBibliotecario = (codigo: string) =>
+  pedir<RegistroRespuesta>('/api/usuarios/bibliotecarios', { metodo: 'POST', cuerpo: { codigo } });
 
 export const cambiarEstadoUsuario = (usuCodigo: number, activo: boolean) =>
   pedir<Usuario>(`/api/usuarios/${usuCodigo}/estado`, { metodo: 'PATCH', cuerpo: { activo } });

@@ -41,9 +41,13 @@ class SeguridadIntegracionTest {
 
     final HttpClient http = HttpClient.newHttpClient();
 
+    // Marco Quispe: bibliotecario del padrón de personal (V3) sin cuenta
+    static final String CODIGO_MARCO = "2015000105";
+
     @AfterEach
     void borrarUsuarioDePrueba() {
         usuarioRepository.findByCodigoUniversitario(CODIGO_PRUEBA).ifPresent(usuarioRepository::delete);
+        usuarioRepository.findByCodigoUniversitario(CODIGO_MARCO).ifPresent(usuarioRepository::delete);
     }
 
     private HttpResponse<String> login(String correo, String password) throws IOException, InterruptedException {
@@ -222,7 +226,51 @@ class SeguridadIntegracionTest {
         assertThat(login(CORREO_PRUEBA, "Nueva2026x").statusCode()).isEqualTo(200);
     }
 
-    // ---------- CU-05: el bibliotecario ya no crea cuentas; busca y activa/desactiva ----------
+    @Test
+    void docenteDelPadronDePersonalSeRegistraYBibliotecarioNo() throws Exception {
+        HttpResponse<String> marco = post("/api/auth/registro", null, registro(CODIGO_MARCO, "71000105"));
+        assertThat(marco.statusCode()).isEqualTo(409);
+        assertThat(marco.body()).contains("\"codigo\":\"SOLO_LECTORES\"");
+
+        HttpResponse<String> exDocente = post("/api/auth/registro", null, registro("2012000107", "71000107"));
+        assertThat(exDocente.statusCode()).isEqualTo(409);
+        assertThat(exDocente.body()).contains("\"codigo\":\"NO_VIGENTE\"");
+    }
+
+    // ---------- Alta de bibliotecarios: lo hace otro bibliotecario; la contraseña la crea el dueño ----------
+
+    @Test
+    void bibliotecarioDaDeAltaAOtroQueActivaSuCuentaConElCodigo() throws Exception {
+        String rosa = token("rosa.vela@gmail.com");
+
+        HttpResponse<String> alta = post("/api/usuarios/bibliotecarios", rosa, "{\"codigo\":\"" + CODIGO_MARCO + "\"}");
+        assertThat(alta.statusCode()).isEqualTo(201);
+        assertThat(alta.body()).contains("\"correo\":\"ma***@unu.edu.pe\"").contains("\"minutosVigencia\":1440");
+
+        codigoConocido(CODIGO_MARCO);
+        HttpResponse<String> activa = post("/api/auth/activar", null, "{\"codigoUniversitario\":\"" + CODIGO_MARCO
+                + "\",\"codigo\":\"" + CODIGO_CORREO + "\",\"password\":\"Marco2026x\"}");
+        assertThat(activa.statusCode()).isEqualTo(200);
+        assertThat(activa.body()).contains("\"rol\":\"BIBLIOTECARIO\"");
+        assertThat(login("marco.quispe@unu.edu.pe", "Marco2026x").statusCode()).isEqualTo(200);
+
+        HttpResponse<String> otraVez = post("/api/usuarios/bibliotecarios", rosa, "{\"codigo\":\"" + CODIGO_MARCO + "\"}");
+        assertThat(otraVez.statusCode()).isEqualTo(409);
+        assertThat(otraVez.body()).contains("\"codigo\":\"YA_REGISTRADO\"");
+    }
+
+    @Test
+    void soloUnBibliotecarioPuedeDarDeAltaYSoloAQuienFiguraComoBibliotecario() throws Exception {
+        HttpResponse<String> alumno = post("/api/usuarios/bibliotecarios", token("ana.rios@gmail.com"), "{\"codigo\":\"" + CODIGO_MARCO + "\"}");
+        assertThat(alumno.statusCode()).isEqualTo(403);
+
+        HttpResponse<String> docente = post("/api/usuarios/bibliotecarios", token("rosa.vela@gmail.com"), "{\"codigo\":\"2019000103\"}");
+        assertThat(docente.statusCode()).isEqualTo(409);
+        assertThat(docente.body()).contains("\"codigo\":\"NO_FIGURA_EN_PADRON\"");
+        assertThat(usuarioRepository.findByCodigoUniversitario(CODIGO_MARCO)).isEmpty();
+    }
+
+    // ---------- CU-05: el bibliotecario no crea cuentas de lectores; busca y activa/desactiva ----------
 
     @Test
     void alumnoNoPuedeListar() throws Exception {

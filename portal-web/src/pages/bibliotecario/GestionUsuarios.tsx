@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { ConciergeBell, RotateCcw, Search, UserRoundCheck, UserRoundX, Users } from 'lucide-react';
-import { mensajeDe } from '../../api/cliente';
-import { cambiarEstadoUsuario, listarUsuarios } from '../../api/servicios';
+import { ConciergeBell, IdCard, RotateCcw, Search, UserPlus, UserRoundCheck, UserRoundX, Users } from 'lucide-react';
+import { ErrorApi, mensajeDe } from '../../api/cliente';
+import { altaBibliotecario, cambiarEstadoUsuario, listarUsuarios } from '../../api/servicios';
 import type { TipoUsuario, Usuario } from '../../api/tipos';
 import { useSesion } from '../../auth/AuthContext';
 import { InsigniaRol } from '../../components/Estados';
 import { Alerta, Boton, CampoTexto, Cargando, EstadoVacio, Insignia, Modal, Tabla, type Columna } from '../../components/ui';
 import { plural } from '../../utils/formato';
+import { esCodigoUniversitario, soloDigitos } from '../../utils/validacion';
 import { useAviso } from '../../utils/useAviso';
 import { useCarga } from '../../utils/useCarga';
 import estilos from './Gestion.module.css';
@@ -19,9 +20,10 @@ const TIPOS_USUARIO: { valor: TipoUsuario; texto: string }[] = [
   { valor: 'BIBLIOTECARIO', texto: 'Bibliotecario' },
 ];
 
-// Rediseño (fase 3): las cuentas ya no las crea ni edita el bibliotecario. Los alumnos y docentes se registran
-// solos (validados contra el padrón) y recuperan su contraseña por correo. Aquí solo se buscan y se activan o
-// desactivan.
+// Rediseño (fase 3): los alumnos y docentes se registran solos (validados contra los padrones) y recuperan su
+// contraseña por correo. Aquí el bibliotecario busca cuentas, las activa o desactiva y da de alta a otros
+// bibliotecarios: solo escribe el código; los datos salen del padrón de personal y el colega crea su
+// contraseña con el código que le llega al correo.
 
 export default function GestionUsuarios() {
   const { usuario: yo } = useSesion();
@@ -34,6 +36,9 @@ export default function GestionUsuarios() {
   const [cambio, setCambio] = useState<Usuario | null>(null);
   const [cambiando, setCambiando] = useState(false);
   const [errorCambio, setErrorCambio] = useState<string | null>(null);
+
+  const [alta, setAlta] = useState<{ abierto: boolean; codigo: string; error?: string }>({ abierto: false, codigo: '' });
+  const [dandoAlta, setDandoAlta] = useState(false);
 
   const usuarios = lista.datos ?? [];
   const esPropio = (u: Usuario) => u.usuCodigo === yo.usuCodigo;
@@ -56,6 +61,28 @@ export default function GestionUsuarios() {
       setErrorCambio(mensajeDe(e)); // 409 NO_PUEDE_DESACTIVARSE o ULTIMO_BIBLIOTECARIO
     } finally {
       setCambiando(false);
+    }
+  }
+
+  async function confirmarAlta(e?: FormEvent) {
+    e?.preventDefault();
+    if (dandoAlta) return;
+    if (!esCodigoUniversitario(alta.codigo)) {
+      setAlta((a) => ({ ...a, error: 'El código tiene 10 dígitos' }));
+      return;
+    }
+    setDandoAlta(true);
+    try {
+      const r = await altaBibliotecario(alta.codigo);
+      setAlta({ abierto: false, codigo: '' });
+      mostrar('exito', 'Bibliotecario dado de alta',
+        <>Enviamos un código a {r.correo}. Tiene {Math.round(r.minutosVigencia / 60)} horas para activar su cuenta en «Activa tu cuenta».</>);
+      lista.recargar();
+    } catch (error) {
+      const campo = error instanceof ErrorApi && error.tieneCampos ? error.campos.codigo : undefined;
+      setAlta((a) => ({ ...a, error: campo ?? mensajeDe(error) }));   // 409 NO_FIGURA_EN_PADRON, YA_REGISTRADO...
+    } finally {
+      setDandoAlta(false);
     }
   }
 
@@ -122,6 +149,9 @@ export default function GestionUsuarios() {
           className={estilos.busqueda}
         />
         <Boton type="submit" variante="secundario">Buscar</Boton>
+        <Boton className={estilos.accionPrincipal} icono={<UserPlus aria-hidden="true" />} onClick={() => setAlta({ abierto: true, codigo: '' })}>
+          Dar de alta bibliotecario
+        </Boton>
       </form>
 
       <div className={estilos.chips} role="group" aria-label="Filtrar por tipo">
@@ -180,6 +210,37 @@ export default function GestionUsuarios() {
             {errorCambio && <Alerta tipo="error" titulo="No se pudo cambiar el estado">{errorCambio}</Alerta>}
           </>
         )}
+      </Modal>
+
+      <Modal
+        abierto={alta.abierto}
+        titulo="Dar de alta a un bibliotecario"
+        icono={<UserPlus />}
+        alCerrar={() => setAlta({ abierto: false, codigo: '' })}
+        bloqueado={dandoAlta}
+        acciones={
+          <>
+            <Boton variante="secundario" onClick={() => setAlta({ abierto: false, codigo: '' })} disabled={dandoAlta}>Cancelar</Boton>
+            <Boton onClick={() => confirmarAlta()} cargando={dandoAlta}>{dandoAlta ? 'Enviando…' : 'Dar de alta'}</Boton>
+          </>
+        }
+      >
+        <form onSubmit={confirmarAlta} noValidate>
+          <CampoTexto
+            etiqueta="Código del colega"
+            inputMode="numeric"
+            placeholder="10 dígitos"
+            icono={<IdCard />}
+            ayuda="Debe figurar como bibliotecario en el padrón de personal. Sus datos y su correo institucional salen de ahí."
+            value={alta.codigo}
+            onChange={(e) => setAlta({ abierto: true, codigo: soloDigitos(e.target.value, 10) })}
+            error={alta.error}
+            autoFocus
+          />
+        </form>
+        <p className="texto-secundario">
+          Le llegará un código para crear su propia contraseña. Nadie más la conoce, tampoco tú.
+        </p>
       </Modal>
     </div>
   );

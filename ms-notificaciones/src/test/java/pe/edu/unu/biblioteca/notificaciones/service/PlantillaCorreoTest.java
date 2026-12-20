@@ -97,4 +97,13 @@ class PlantillaCorreoTest {
         assertThat(c.asunto()).isEqualTo("Código para restablecer tu contraseña");
         assertThat(c.mensaje()).contains("482913").contains("tu contraseña no cambia");
     }
+
+    @Test
+    void codigoDeActivacionDeBibliotecario() {
+        EventoRecibido e = new EventoRecibido("5f0c6c1e-1d2b-4c3a-9e8f-0a1b2c3d4e5f", "CODIGO_ACTIVACION", LocalDateTime.now(), 12,
+                "marco.quispe@unu.edu.pe", "Marco Quispe Lazo", null, null, null, null, null, null, null, "864200", 1440);
+        PlantillaCorreo.Correo c = plantilla.armar(TipoEvento.CODIGO_ACTIVACION, e);
+        assertThat(c.asunto()).isEqualTo("Tu cuenta de bibliotecario en la Biblioteca UNU");
+        assertThat(c.mensaje()).contains("te dio de alta como bibliotecario").contains("864200").endsWith("Vence en 24 horas.");
+    }
 }

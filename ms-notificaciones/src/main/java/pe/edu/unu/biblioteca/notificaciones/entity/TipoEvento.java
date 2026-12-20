@@ -8,9 +8,11 @@ public enum TipoEvento {
     SANCION_GENERADA,
     RESERVA_REGISTRADA,
     RESERVA_VENCIDA,
-    // ms-usuarios (fase 3): código de 6 dígitos para verificar la cuenta o recuperar la contraseña
+    // ms-usuarios (fase 3): código de 6 dígitos para verificar la cuenta, recuperar la contraseña o activar la
+    // cuenta de un bibliotecario dado de alta por otro
     CODIGO_VERIFICACION,
-    CODIGO_RECUPERACION;
+    CODIGO_RECUPERACION,
+    CODIGO_ACTIVACION;
 
     // Los 2 eventos de reserva llevan ResNumero; los 4 de préstamo llevan PreCodigo; los de cuenta, ninguno
     public boolean esDeReserva() {
@@ -18,6 +20,6 @@ public enum TipoEvento {
     }
 
     public boolean esDeCuenta() {
-        return this == CODIGO_VERIFICACION || this == CODIGO_RECUPERACION;
+        return this == CODIGO_VERIFICACION || this == CODIGO_RECUPERACION || this == CODIGO_ACTIVACION;
     }
 }

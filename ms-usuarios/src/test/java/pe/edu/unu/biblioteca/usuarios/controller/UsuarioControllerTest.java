@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import pe.edu.unu.biblioteca.usuarios.dto.RegistroResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioResponse;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
@@ -19,6 +20,7 @@ import pe.edu.unu.biblioteca.usuarios.exception.GlobalExceptionHandler;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.security.UsuarioActualProvider;
 import pe.edu.unu.biblioteca.usuarios.service.AuthService;
+import pe.edu.unu.biblioteca.usuarios.service.CuentaService;
 import pe.edu.unu.biblioteca.usuarios.service.GestionUsuarioService;
 import pe.edu.unu.biblioteca.usuarios.service.UsuarioConsultaService;
 
@@ -34,13 +36,14 @@ class UsuarioControllerTest {
     @Mock UsuarioConsultaService consultaService;
     @Mock AuthService authService;
     @Mock GestionUsuarioService gestionService;
+    @Mock CuentaService cuentaService;
 
     MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         autenticar("1", "BIBLIOTECARIO");
-        UsuarioController controller = new UsuarioController(consultaService, new UsuarioActualProvider(), authService, gestionService);
+        UsuarioController controller = new UsuarioController(consultaService, new UsuarioActualProvider(), authService, gestionService, cuentaService);
         mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -123,6 +126,26 @@ class UsuarioControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].apellidos").value("Ríos"));
+    }
+
+    @Test
+    void altaDeBibliotecarioDevuelve201ConElCorreoEnmascarado() throws Exception {
+        when(cuentaService.altaBibliotecario("2015000105"))
+                .thenReturn(new RegistroResponse("2015000105", "ma***@unu.edu.pe", 1440));
+
+        mvc.perform(post("/api/usuarios/bibliotecarios").contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"2015000105\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.correo").value("ma***@unu.edu.pe"))
+                .andExpect(jsonPath("$.minutosVigencia").value(1440));
+    }
+
+    @Test
+    void altaConCodigoInvalidoDa400() throws Exception {
+        mvc.perform(post("/api/usuarios/bibliotecarios").contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"123\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.campos[0].campo").value("codigo"));
+
+        verifyNoInteractions(cuentaService);
     }
 
     @Test

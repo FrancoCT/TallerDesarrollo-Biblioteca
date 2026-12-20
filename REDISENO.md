@@ -86,8 +86,8 @@ Antes el bibliotecario registraba a cada lector y le entregaba una contraseña i
 olvidaba, tenía que ir al mostrador. Ahora, como en cualquier servicio en línea, **el usuario se
 registra y recupera su contraseña por sí mismo**. Para probar que es de la UNU se usan dos cosas:
 
-1. **El padrón** (`PadronUniversitario`, migración `V2` de ms-usuarios): copia del sistema académico con
-   código, DNI, nombres, correo institucional, tipo (ALUMNO o DOCENTE) y si está vigente en el periodo.
+1. **Los padrones** (`PadronAlumno` y `PadronPersonal`, ver abajo): copias locales de los registros de la
+   universidad con código, DNI, nombres, correo institucional y si la persona está vigente.
    Hay que escribir el código **y** el DNI, y deben coincidir. Los nombres, el correo y el tipo **no los
    escribe el usuario**: se toman del padrón.
 2. **El correo institucional**: se envía un código de 6 dígitos y la cuenta no puede iniciar sesión hasta
@@ -95,7 +95,7 @@ registra y recupera su contraseña por sí mismo**. Para probar que es de la UNU
 
 ```
  portal /registro ──► POST /api/auth/registro {código, DNI, contraseña}
-                         ms-usuarios: ¿está en el padrón y vigente? ─ no ─► 409 NO_FIGURA_EN_PADRON / NO_VIGENTE
+                         ms-usuarios: ¿está en un padrón y vigente? ─ no ─► 409 NO_FIGURA_EN_PADRON / NO_VIGENTE
                          guarda la cuenta + Verificacion(hash del código, vence en 15 min)
                          publica cuenta.codigo-verificacion ──► ms-notificaciones ──► correo con el código
  portal (paso 2) ──► POST /api/auth/verificar {código univ., código}
@@ -103,36 +103,63 @@ registra y recupera su contraseña por sí mismo**. Para probar que es de la UNU
                          y devuelve el token: el lector ya está dentro
 ```
 
-Los docentes siguen la **misma lógica** que los alumnos (están en el padrón con tipo DOCENTE).
+### Dos padrones, según su fuente real
+
+| | `PadronAlumno` | `PadronPersonal` |
+|---|---|---|
+| Viene de | sistema académico (matrícula) | RR.HH. |
+| Condición | matriculado en el periodo | en actividad |
+| Quién crea su cuenta | el alumno, solo | **DOCENTE**: él mismo, con la misma lógica que el alumno · **BIBLIOTECARIO**: lo da de alta otro bibliotecario · **ADMINISTRATIVO**: no tiene cuenta |
+
+El registro busca primero en el padrón de alumnos y luego en el de personal (migración `V3`, que reemplaza
+al padrón único de `V2`).
 
 | Endpoint (todos públicos) | Qué hace |
 |---|---|
-| `POST /api/auth/registro` | valida contra el padrón y envía el código (201) |
+| `POST /api/auth/registro` | valida contra los padrones y envía el código (201) |
 | `POST /api/auth/verificar` | activa la cuenta e inicia sesión (200 + token) |
 | `POST /api/auth/reenviar-codigo` | código nuevo; el anterior deja de servir (máx. uno por minuto) |
 | `POST /api/auth/recuperar` | código para cambiar la contraseña (202; responde igual aunque el correo no exista) |
 | `POST /api/auth/restablecer` | nueva contraseña con el código; también desbloquea la cuenta (204) |
+| `POST /api/auth/activar` | el bibliotecario dado de alta crea su contraseña con el código (200 + token) |
 
-Reglas de seguridad: solo se guarda el **hash** del código; 5 intentos como máximo; vence en 15 minutos;
-un código por minuto. En el historial de ms-notificaciones el código queda oculto (`******`).
+### Alta de bibliotecarios
+
+Los bibliotecarios son pocos y administran el sistema, así que **no se registran solos**:
+
+1. Un bibliotecario, en *Gestión de usuarios → Dar de alta bibliotecario*, escribe **solo el código** del
+   colega (`POST /api/usuarios/bibliotecarios`). Debe figurar en el padrón de personal como BIBLIOTECARIO y en
+   actividad; nombres y correo institucional salen de ahí.
+2. La cuenta se crea con una contraseña aleatoria que nadie conoce, y al colega le llega un código
+   (`cuenta.codigo-activacion`, vigente 24 horas).
+3. El colega entra a *Activa tu cuenta* (`/activar`), escribe su código, el del correo y **su propia
+   contraseña**. Nadie ve ni entrega contraseñas.
+
+El primer bibliotecario (Rosa) viene en los datos semilla, y sigue la regla de que siempre quede al menos uno activo.
+
+Reglas de seguridad: solo se guarda el **hash** del código; 5 intentos como máximo; vence en 15 minutos
+(24 horas el de activación); un código por minuto. En el historial de ms-notificaciones el código queda
+oculto (`******`).
 
 **Lo que deja de hacer el bibliotecario:** registrar lectores, editar sus datos (vienen del padrón) y
 restablecer contraseñas. Se eliminaron `POST /api/usuarios`, `PUT /api/usuarios/{id}`,
 `POST /api/usuarios/{id}/restablecer-password`, `GeneradorPassword` y en el portal `FormularioUsuario` y
-`ModalClave`. Sigue pudiendo **buscar** cuentas y **activarlas o desactivarlas**. Las cuentas de
-bibliotecario (personal, no están en el padrón) se crean en la base de datos.
+`ModalClave`. Sigue pudiendo **buscar** cuentas, **activarlas o desactivarlas** y **dar de alta bibliotecarios**.
 
-**ms-notificaciones** se enlaza también a `cuenta.*` (eventos `CODIGO_VERIFICACION` y
-`CODIGO_RECUPERACION`, migración `V2`). Si está apagado, el registro **igual responde 201**: el mensaje
-espera en la cola y el correo sale cuando vuelve.
+**ms-notificaciones** se enlaza también a `cuenta.*` (eventos `CODIGO_VERIFICACION`, `CODIGO_RECUPERACION`
+y `CODIGO_ACTIVACION`, migraciones `V2` y `V3`). Si está apagado, el registro **igual responde 201**: el
+mensaje espera en la cola y el correo sale cuando vuelve.
 
-Datos de prueba del padrón (aún sin cuenta):
+Datos de prueba de los padrones (aún sin cuenta):
 
-| Código | DNI | Persona | Resultado esperado |
-|---|---|---|---|
-| 2026000101 | 71000101 | Lucía Mendoza Ruiz (ALUMNO) | se registra |
-| 2026000102 | 71000102 | Diego Flores Huamán (ALUMNO) | se registra (lo usa la prueba de integración) |
-| 2019000103 | 71000103 | Carmen Torres Vela (DOCENTE) | se registra |
-| 2018000104 | 71000104 | Hugo Ramírez Salas (egresado) | 409 `NO_VIGENTE` |
+| Código | DNI | Persona | Padrón | Resultado esperado |
+|---|---|---|---|---|
+| 2026000101 | 71000101 | Lucía Mendoza Ruiz | alumnos | se registra |
+| 2026000102 | 71000102 | Diego Flores Huamán | alumnos | se registra (lo usa la prueba de integración) |
+| 2018000104 | 71000104 | Hugo Ramírez Salas | alumnos, no matriculado | 409 `NO_VIGENTE` |
+| 2019000103 | 71000103 | Carmen Torres Vela | personal, DOCENTE | se registra |
+| 2012000107 | 71000107 | Raúl Ching Soto | personal, DOCENTE sin actividad | 409 `NO_VIGENTE` |
+| 2015000105 | 71000105 | Marco Quispe Lazo | personal, BIBLIOTECARIO | 409 `SOLO_LECTORES` si se registra solo; lo da de alta Rosa |
+| 2016000106 | 71000106 | Julia Paredes Ramos | personal, ADMINISTRATIVO | 409 `SOLO_LECTORES` |
 
 Los códigos se leen en Mailpit: <http://localhost:8025>.

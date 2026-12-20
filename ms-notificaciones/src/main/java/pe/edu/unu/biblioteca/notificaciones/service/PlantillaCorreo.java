@@ -56,8 +56,18 @@ public class PlantillaCorreo {
                     "Código para restablecer tu contraseña",
                     hola + "tu código para restablecer la contraseña es " + e.codigo() + ". Vence en " + minutos(e)
                             + " minutos. Si no lo pediste, ignora este correo: tu contraseña no cambia.");
+            case CODIGO_ACTIVACION -> new Correo(
+                    "Tu cuenta de bibliotecario en la Biblioteca UNU",
+                    hola + "la biblioteca te dio de alta como bibliotecario. Para crear tu contraseña entra al portal, "
+                            + "enlace \"Activa tu cuenta\" de la pantalla de ingreso, con tu código y este código: " + e.codigo()
+                            + ". Vence en " + horas(e) + ".");
         };
         return new Correo(recortar(correo.asunto(), MAX_ASUNTO), recortar(correo.mensaje(), MAX_MENSAJE));
+    }
+
+    private static String horas(EventoRecibido e) {
+        int m = minutos(e);
+        return m % 60 == 0 ? (m / 60) + " horas" : m + " minutos";
     }
 
     private static int minutos(EventoRecibido e) {

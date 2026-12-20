@@ -9,8 +9,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-// Código de 6 dígitos pendiente de un usuario (solo su hash). Mientras exista uno de REGISTRO, la cuenta
-// no está verificada y no puede iniciar sesión.
+// Código de 6 dígitos pendiente de un usuario (solo su hash). Mientras exista uno de REGISTRO o de ACTIVACION,
+// la cuenta no está verificada y no puede iniciar sesión.
 @Entity
 @Table(name = "Verificacion")
 @Getter
@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class Verificacion {
 
-    public enum Proposito { REGISTRO, RECUPERACION }
+    public enum Proposito { REGISTRO, RECUPERACION, ACTIVACION }
 
     @Id
     @Column(name = "UsuCodigo")
