@@ -12,8 +12,6 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import pe.edu.unu.biblioteca.usuarios.dto.UsuarioCreadoResponse;
-import pe.edu.unu.biblioteca.usuarios.dto.UsuarioRequest;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioResponse;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
@@ -26,7 +24,6 @@ import pe.edu.unu.biblioteca.usuarios.service.UsuarioConsultaService;
 
 import java.util.List;
 
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -39,10 +36,6 @@ class UsuarioControllerTest {
     @Mock GestionUsuarioService gestionService;
 
     MockMvc mvc;
-
-    static final String JSON_LECTOR = """
-            {"codigoUniversitario":"2026000099","dni":"79999999","nombres":"José","apellidos":"Ñañez Peña",
-             "correo":"jose@gmail.com","tipo":"ALUMNO"}""";
 
     @BeforeEach
     void setUp() {
@@ -120,62 +113,7 @@ class UsuarioControllerTest {
                 .andExpect(jsonPath("$.codigo").value("CODIGO_INVALIDO"));
     }
 
-    // ---------- CU-05: gestión de lectores ----------
-
-    private String jsonCon(String campo, String valor) {
-        return JSON_LECTOR.replaceFirst("\"" + campo + "\":\"[^\"]*\"", "\"" + campo + "\":\"" + valor + "\"");
-    }
-
-    @Test
-    void registrarDevuelve201ConContrasenaInicial() throws Exception {
-        UsuarioResponse creado = new UsuarioResponse(9, "2026000099", "79999999", "José", "Ñañez Peña",
-                "jose@gmail.com", "ALUMNO", true);
-        when(gestionService.registrar(any(UsuarioRequest.class))).thenReturn(new UsuarioCreadoResponse(creado, "abcDEFg234"));
-
-        mvc.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(JSON_LECTOR))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.usuario.usuCodigo").value(9))
-                .andExpect(jsonPath("$.usuario.password").doesNotExist())
-                .andExpect(jsonPath("$.passwordInicial").value("abcDEFg234"));
-    }
-
-    @Test
-    void nombresConNumerosDa400() throws Exception {
-        mvc.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(jsonCon("nombres", "Ana2")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
-                .andExpect(jsonPath("$.campos[0].campo").value("nombres"));
-
-        verifyNoInteractions(gestionService);
-    }
-
-    @Test
-    void correoInvalidoDa400() throws Exception {
-        mvc.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(jsonCon("correo", "no-es-correo")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos[0].campo").value("correo"));
-
-        verifyNoInteractions(gestionService);
-    }
-
-    @Test
-    void correoSinPuntoEnElDominioDa400() throws Exception {
-        mvc.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(jsonCon("correo", "ana@gmail")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos[0].campo").value("correo"))
-                .andExpect(jsonPath("$.campos[0].mensaje").value("El correo debe tener un dominio válido (ej. nombre@gmail.com)"));
-
-        verifyNoInteractions(gestionService);
-    }
-
-    @Test
-    void tipoInexistenteDa400() throws Exception {
-        mvc.perform(post("/api/usuarios").contentType(MediaType.APPLICATION_JSON).content(jsonCon("tipo", "ADMIN")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.codigo").value("JSON_INVALIDO"));
-
-        verifyNoInteractions(gestionService);
-    }
+    // ---------- CU-05: el bibliotecario busca y activa/desactiva (ya no crea cuentas) ----------
 
     @Test
     void listarConFiltrosDevuelve200() throws Exception {

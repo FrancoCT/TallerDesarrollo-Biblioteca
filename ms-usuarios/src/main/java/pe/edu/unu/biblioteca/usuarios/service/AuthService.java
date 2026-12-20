@@ -6,11 +6,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.usuarios.dto.LoginResponse;
 import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
+import pe.edu.unu.biblioteca.usuarios.entity.Verificacion;
 import pe.edu.unu.biblioteca.usuarios.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.NoAutenticadoException;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.VerificacionRepository;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -23,16 +25,19 @@ public class AuthService {
     static final String CREDENCIALES_INVALIDAS = "Correo o contraseña incorrectos";
 
     private final UsuarioRepository usuarioRepository;
+    private final VerificacionRepository verificacionRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final Clock clock;
     private final int maxIntentos;
     private final int minutosBloqueo;
 
-    public AuthService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
+    public AuthService(UsuarioRepository usuarioRepository, VerificacionRepository verificacionRepository,
+                       PasswordEncoder passwordEncoder, JwtService jwtService,
                        Clock clock, @Value("${seguridad.max-intentos}") int maxIntentos,
                        @Value("${seguridad.minutos-bloqueo}") int minutosBloqueo) {
         this.usuarioRepository = usuarioRepository;
+        this.verificacionRepository = verificacionRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.clock = clock;
@@ -71,9 +76,21 @@ public class AuthService {
             throw new NoAutenticadoException(CREDENCIALES_INVALIDAS);
         }
 
+        // Registro por cuenta propia: hasta ingresar el código enviado al correo institucional no hay sesión
+        if (verificacionRepository.findById(u.getCodigo())
+                .filter(v -> v.getProposito() == Verificacion.Proposito.REGISTRO).isPresent()) {
+            throw new AccesoDenegadoException("CUENTA_NO_VERIFICADA",
+                    "Tu cuenta aún no está verificada: ingresa el código que enviamos a tu correo institucional");
+        }
+
         u.setIntentosFallidos(0);
         u.setBloqueadoHasta(null);
         usuarioRepository.save(u);
+        return sesionPara(u);
+    }
+
+    // Token y datos de sesión (también al terminar el registro: se ingresa sin volver a escribir la contraseña)
+    public LoginResponse sesionPara(Usuario u) {
         return new LoginResponse(jwtService.generar(u), "Bearer", jwtService.segundosDeVigencia(), u.getCodigo(),
                 u.getNombres() + " " + u.getApellidos(), u.getTipo().name(), Boolean.TRUE.equals(u.getDebeCambiarPassword()));
     }

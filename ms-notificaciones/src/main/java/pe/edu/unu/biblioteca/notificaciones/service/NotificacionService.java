@@ -34,6 +34,8 @@ public class NotificacionService {
     private static final Pattern UUID = Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
     private static final Pattern CORREO = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern RES_NUMERO = Pattern.compile("^R-[0-9]{6}$");
+    private static final Pattern CODIGO_CUENTA = Pattern.compile("^[0-9]{6}$");
+    static final String CODIGO_OCULTO = "******";
     private static final int MAX_CORREO = 100;
 
     private final NotificacionRepository repositorio;
@@ -54,9 +56,10 @@ public class NotificacionService {
 
     public void procesar(EventoRecibido evento) {
         TipoEvento tipo = validar(evento);
-        Notificacion notificacion = obtenerRegistro(evento, tipo);
+        PlantillaCorreo.Correo correo = plantilla.armar(tipo, evento);
+        Notificacion notificacion = obtenerRegistro(evento, tipo, correo);
         if (notificacion != null) {
-            enviar(notificacion);
+            enviar(notificacion, correo.mensaje());
         }
     }
 
@@ -77,7 +80,11 @@ public class NotificacionService {
         if (e.correo() == null || e.correo().length() > MAX_CORREO || !CORREO.matcher(e.correo()).matches()) {
             throw rechazo(e, "correo inválido: " + e.correo());
         }
-        if (tipo.esDeReserva()) {
+        if (tipo.esDeCuenta()) {
+            if (e.codigo() == null || !CODIGO_CUENTA.matcher(e.codigo()).matches()) {
+                throw rechazo(e, "evento de cuenta sin código de 6 dígitos");
+            }
+        } else if (tipo.esDeReserva()) {
             if (e.resNumero() == null || !RES_NUMERO.matcher(e.resNumero()).matches()) {
                 throw rechazo(e, "evento de reserva sin resNumero válido");
             }
@@ -93,7 +100,7 @@ public class NotificacionService {
     }
 
     // Idempotencia (RNF09, CP-16). Devuelve null si el evento ya fue procesado.
-    private Notificacion obtenerRegistro(EventoRecibido e, TipoEvento tipo) {
+    private Notificacion obtenerRegistro(EventoRecibido e, TipoEvento tipo, PlantillaCorreo.Correo correo) {
         Optional<Notificacion> existente = buscar(e.eventoId());
         if (existente.isPresent()) {
             if (existente.get().getEstado() != EstadoNotificacion.PENDIENTE) {
@@ -103,16 +110,16 @@ public class NotificacionService {
             return existente.get();   // un intento anterior falló: se reutiliza el registro
         }
 
-        PlantillaCorreo.Correo correo = plantilla.armar(tipo, e);
         Notificacion n = new Notificacion();
         n.setEventoId(e.eventoId());
         n.setUsuCodigo(e.usuCodigo());
-        n.setPreCodigo(tipo.esDeReserva() ? null : e.preCodigo());
+        n.setPreCodigo(tipo.esDeReserva() || tipo.esDeCuenta() ? null : e.preCodigo());
         n.setResNumero(tipo.esDeReserva() ? e.resNumero() : null);
         n.setTipo(tipo);
         n.setCorreo(e.correo());
         n.setAsunto(correo.asunto());
-        n.setMensaje(correo.mensaje());
+        // El código de la cuenta es un secreto: va en el correo, pero el historial lo guarda oculto
+        n.setMensaje(tipo.esDeCuenta() ? correo.mensaje().replace(e.codigo(), CODIGO_OCULTO) : correo.mensaje());
         n.setEstado(EstadoNotificacion.PENDIENTE);
         n.setIntentos(0);
         n.setFechaCreacion(ahora());
@@ -130,7 +137,7 @@ public class NotificacionService {
     }
 
     // Envío SMTP con hasta 3 intentos (CP-17)
-    private void enviar(Notificacion n) {
+    private void enviar(Notificacion n, String texto) {
         if (n.getIntentos() >= MAX_INTENTOS) {   // intentos ya agotados en una entrega anterior
             marcarFallido(n);
         }
@@ -140,7 +147,7 @@ public class NotificacionService {
             mensaje.setFrom(remitente);
             mensaje.setTo(n.getCorreo());
             mensaje.setSubject(n.getAsunto());
-            mensaje.setText(n.getMensaje());
+            mensaje.setText(texto);
             mailSender.send(mensaje);
         } catch (MailException ex) {
             log.warn("Intento {}/{} de envío del evento {} falló: {}", n.getIntentos(), MAX_INTENTOS,

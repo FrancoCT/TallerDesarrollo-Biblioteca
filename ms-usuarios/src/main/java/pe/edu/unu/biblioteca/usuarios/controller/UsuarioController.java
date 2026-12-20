@@ -2,7 +2,6 @@ package pe.edu.unu.biblioteca.usuarios.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.unu.biblioteca.usuarios.dto.*;
@@ -16,6 +15,8 @@ import pe.edu.unu.biblioteca.usuarios.service.UsuarioConsultaService;
 
 import java.util.List;
 
+// Las cuentas se crean por autoservicio (/api/auth/registro). Aquí: datos propios, cambio de contraseña y,
+// para el bibliotecario, buscar lectores y activarlos o desactivarlos.
 @RestController
 @RequestMapping("/api/usuarios")
 @RequiredArgsConstructor
@@ -26,20 +27,20 @@ public class UsuarioController {
     private final AuthService authService;
     private final GestionUsuarioService gestionService;
 
-    // Contrato con ms-prestamos (registro de préstamo y reserva)
+    // Mostrador del portal: el bibliotecario busca al lector por su código universitario
     @GetMapping("/codigo/{codigo}")
     public UsuarioResponse porCodigo(@PathVariable String codigo) {
         return consultaService.obtenerPorCodigo(codigo);
     }
 
-    // Contrato con ms-prestamos (entrega de reserva, consultas, tareas programadas)
+    // El propio usuario o el bibliotecario
     @GetMapping("/{id}")
     public UsuarioResponse porId(@PathVariable Integer id) {
-        usuarioActual.requerirPropietarioBibliotecarioOServicio(id);
+        usuarioActual.requerirPropietarioOBibliotecario(id);
         return consultaService.obtenerPorId(id);
     }
 
-    // Primer ingreso o cambio voluntario: solo el propio usuario
+    // Cambio voluntario (o primer ingreso de las cuentas antiguas): solo el propio usuario
     @PatchMapping("/{id}/password")
     public ResponseEntity<Void> cambiarPassword(@PathVariable Integer id, @Valid @RequestBody CambioPasswordRequest request) {
         usuarioActual.requerirPropietario(id);
@@ -52,24 +53,6 @@ public class UsuarioController {
     public List<UsuarioResponse> listar(@RequestParam(required = false) TipoUsuario tipo,
                                         @RequestParam(required = false) String q) {
         return gestionService.listar(tipo, q);
-    }
-
-    @PostMapping
-    public ResponseEntity<UsuarioCreadoResponse> registrar(@Valid @RequestBody UsuarioRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(gestionService.registrar(request));
-    }
-
-    @PutMapping("/{id}")
-    public UsuarioResponse actualizar(@PathVariable Integer id, @Valid @RequestBody UsuarioRequest request) {
-        UsuarioActual bibliotecario = usuarioActual.obtener();
-        return Reintentos.alInterbloquear(() -> gestionService.actualizar(id, request, bibliotecario.usuCodigo()));
-    }
-
-    // P4: contraseña temporal (solo BIBLIOTECARIO, ver SecurityConfig). Se devuelve una sola vez.
-    @PostMapping("/{id}/restablecer-password")
-    public RestablecerPasswordResponse restablecerPassword(@PathVariable Integer id) {
-        UsuarioActual bibliotecario = usuarioActual.obtener();
-        return gestionService.restablecerPassword(id, bibliotecario.usuCodigo());
     }
 
     @PatchMapping("/{id}/estado")

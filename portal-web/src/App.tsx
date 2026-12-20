@@ -13,6 +13,8 @@ import CambiarContrasena from './pages/CambiarContrasena';
 import Catalogo from './pages/Catalogo';
 import GuiaEstilo from './pages/GuiaEstilo';
 import Ingresar from './pages/Ingresar';
+import Recuperar from './pages/Recuperar';
+import Registro from './pages/Registro';
 import Inicio from './pages/Inicio';
 import MisPrestamos from './pages/MisPrestamos';
 import MisReservas from './pages/MisReservas';
@@ -33,6 +35,9 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Raiz />} />
       <Route path="/ingresar" element={<Ingresar />} />
+      {/* Autoservicio de la cuenta (fase 3): sin pasar por el bibliotecario */}
+      <Route path="/registro" element={<Registro />} />
+      <Route path="/recuperar" element={<Recuperar />} />
       <Route path="/estilo" element={<GuiaEstilo />} />
       <Route path="/sin-permiso" element={<SinPermiso />} />
       <Route
@@ -72,7 +77,7 @@ export default function App() {
         <Route path="/gestion/libros" element={<GestionLibros />} />
         <Route path="/gestion/categorias" element={<GestionCategorias />} />
         <Route path="/gestion/usuarios" element={<GestionUsuarios />} />
-        {/* Ruta anterior (Fase P2): redirige conservando ?nuevo=1 */}
+        {/* Ruta anterior (Fase P2) */}
         <Route path="/gestion/lectores" element={<RedirigirLectores />} />
         <Route path="/reportes" element={<Reportes />} />
       </Route>

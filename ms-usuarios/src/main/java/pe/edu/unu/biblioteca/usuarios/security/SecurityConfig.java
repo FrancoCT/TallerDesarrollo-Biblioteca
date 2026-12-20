@@ -68,13 +68,12 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/usuarios/codigo/**").hasAnyRole("BIBLIOTECARIO", "SERVICIO")
+                // Autoservicio: ingresar, registrarse, verificar el correo y recuperar la contraseña
+                .requestMatchers(HttpMethod.POST, "/api/auth/**").permitAll()
+                // El bibliotecario ya no crea, edita ni restablece cuentas: solo las consulta y las activa/desactiva
+                .requestMatchers(HttpMethod.GET, "/api/usuarios/codigo/**").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/usuarios").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.POST, "/api/usuarios").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.PUT, "/api/usuarios/*").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.PATCH, "/api/usuarios/*/estado").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.POST, "/api/usuarios/*/restablecer-password").hasRole("BIBLIOTECARIO")
                 // GET /api/usuarios/{id} y PATCH /{id}/password: autenticado; el controlador verifica que sea el propio usuario
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth

@@ -1,73 +1,46 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ConciergeBell, KeyRound, Pencil, RotateCcw, Search, UserPlus, UserRoundCheck, UserRoundX, Users } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { ConciergeBell, RotateCcw, Search, UserRoundCheck, UserRoundX, Users } from 'lucide-react';
 import { mensajeDe } from '../../api/cliente';
-import { cambiarEstadoUsuario, listarUsuarios, restablecerPassword } from '../../api/servicios';
-import type { TipoUsuario, Usuario, UsuarioCreado } from '../../api/tipos';
+import { cambiarEstadoUsuario, listarUsuarios } from '../../api/servicios';
+import type { TipoUsuario, Usuario } from '../../api/tipos';
 import { useSesion } from '../../auth/AuthContext';
 import { InsigniaRol } from '../../components/Estados';
 import { Alerta, Boton, CampoTexto, Cargando, EstadoVacio, Insignia, Modal, Tabla, type Columna } from '../../components/ui';
 import { plural } from '../../utils/formato';
 import { useAviso } from '../../utils/useAviso';
 import { useCarga } from '../../utils/useCarga';
-import FormularioUsuario, { TIPOS_USUARIO } from './FormularioUsuario';
-import ModalClave, { type ClaveUnaVez } from './ModalClave';
 import estilos from './Gestion.module.css';
 
 const nombreDe = (u: Usuario) => `${u.nombres} ${u.apellidos}`;
 
+const TIPOS_USUARIO: { valor: TipoUsuario; texto: string }[] = [
+  { valor: 'ALUMNO', texto: 'Alumno' },
+  { valor: 'DOCENTE', texto: 'Docente' },
+  { valor: 'BIBLIOTECARIO', texto: 'Bibliotecario' },
+];
+
+// Rediseño (fase 3): las cuentas ya no las crea ni edita el bibliotecario. Los alumnos y docentes se registran
+// solos (validados contra el padrón) y recuperan su contraseña por correo. Aquí solo se buscan y se activan o
+// desactivan.
+
 export default function GestionUsuarios() {
   const { usuario: yo } = useSesion();
-  const [params, setParams] = useSearchParams();
   const [tipo, setTipo] = useState<TipoUsuario | null>(null);
   const [texto, setTexto] = useState('');
   const [q, setQ] = useState('');
   const lista = useCarga(() => listarUsuarios(tipo, q), [tipo, q]);
   const { aviso, mostrar } = useAviso();
 
-  const [formulario, setFormulario] = useState<{ abierto: boolean; usuario: Usuario | null; version: number }>({ abierto: false, usuario: null, version: 0 });
-  // Contraseña que se muestra una sola vez: vive solo aquí y se descarta al cerrar el modal
-  const [clave, setClave] = useState<ClaveUnaVez | null>(null);
-
   const [cambio, setCambio] = useState<Usuario | null>(null);
   const [cambiando, setCambiando] = useState(false);
   const [errorCambio, setErrorCambio] = useState<string | null>(null);
 
-  const [aRestablecer, setARestablecer] = useState<Usuario | null>(null);
-  const [restableciendo, setRestableciendo] = useState(false);
-  const [errorRestablecer, setErrorRestablecer] = useState<string | null>(null);
-
   const usuarios = lista.datos ?? [];
   const esPropio = (u: Usuario) => u.usuCodigo === yo.usuCodigo;
-
-  useEffect(() => {
-    if (params.get('nuevo') === '1') {
-      abrir(null);
-      setParams({}, { replace: true });
-    }
-  }, [params, setParams]);
-
-  function abrir(u: Usuario | null) {
-    setFormulario((f) => ({ abierto: true, usuario: u, version: f.version + 1 }));
-  }
-
-  const cerrarFormulario = () => setFormulario((f) => ({ ...f, abierto: false }));
 
   function buscar(e: FormEvent) {
     e.preventDefault();
     setQ(texto.trim());
-  }
-
-  function registrado(r: UsuarioCreado) {
-    cerrarFormulario();
-    setClave({
-      titulo: 'Usuario registrado',
-      nombre: nombreDe(r.usuario),
-      correo: r.usuario.correo,
-      password: r.passwordInicial,
-      nota: 'Entrégala al usuario; no se volverá a mostrar. Deberá cambiarla en su primer ingreso.',
-    });
-    lista.recargar();
   }
 
   async function confirmarCambio() {
@@ -80,33 +53,9 @@ export default function GestionUsuarios() {
       mostrar('exito', u.estado ? 'Usuario activado' : 'Usuario desactivado', <>{nombreDe(u)}.</>);
       lista.recargar();
     } catch (e) {
-      setErrorCambio(mensajeDe(e)); // 409 RN08 o ULTIMO_BIBLIOTECARIO
+      setErrorCambio(mensajeDe(e)); // 409 NO_PUEDE_DESACTIVARSE o ULTIMO_BIBLIOTECARIO
     } finally {
       setCambiando(false);
-    }
-  }
-
-  async function confirmarRestablecer() {
-    if (!aRestablecer || restableciendo) return;
-    setRestableciendo(true);
-    setErrorRestablecer(null);
-    try {
-      const r = await restablecerPassword(aRestablecer.usuCodigo);
-      const u = aRestablecer;
-      setARestablecer(null);
-      setClave({
-        titulo: 'Contraseña restablecida',
-        nombre: nombreDe(u),
-        correo: u.correo,
-        password: r.passwordTemporal,
-        nota: 'Entrégala al usuario; deberá cambiarla al ingresar. No se volverá a mostrar.',
-        extra: r.cuentaDesbloqueada ? <Alerta tipo="exito">La cuenta también fue desbloqueada.</Alerta> : undefined,
-      });
-      mostrar('exito', 'Contraseña restablecida', <>{nombreDe(u)}.{r.cuentaDesbloqueada && <> La cuenta también fue desbloqueada.</>}</>);
-    } catch (e) {
-      setErrorRestablecer(mensajeDe(e));
-    } finally {
-      setRestableciendo(false);
     }
   }
 
@@ -140,24 +89,7 @@ export default function GestionUsuarios() {
               Ver situación
             </Boton>
           )}
-          <Boton tamano="sm" variante="terciario" icono={<Pencil aria-hidden="true" />} onClick={() => abrir(u)} aria-label={`Editar a ${nombreDe(u)}`}>
-            Editar
-          </Boton>
-          {/* Sobre la propia cuenta no se ofrecen Restablecer ni Desactivar (se usa "Mi cuenta") */}
-          {!esPropio(u) && u.estado && (
-            <Boton
-              tamano="sm"
-              variante="terciario"
-              icono={<KeyRound aria-hidden="true" />}
-              onClick={() => {
-                setErrorRestablecer(null);
-                setARestablecer(u);
-              }}
-              aria-label={`Restablecer la contraseña de ${nombreDe(u)}`}
-            >
-              Restablecer
-            </Boton>
-          )}
+          {/* La propia cuenta no se desactiva desde aquí */}
           {!esPropio(u) && (
             <Boton
               tamano="sm"
@@ -190,7 +122,6 @@ export default function GestionUsuarios() {
           className={estilos.busqueda}
         />
         <Boton type="submit" variante="secundario">Buscar</Boton>
-        <Boton className={estilos.accionPrincipal} icono={<UserPlus aria-hidden="true" />} onClick={() => abrir(null)}>Registrar usuario</Boton>
       </form>
 
       <div className={estilos.chips} role="group" aria-label="Filtrar por tipo">
@@ -221,46 +152,6 @@ export default function GestionUsuarios() {
         </>
       )}
 
-      <FormularioUsuario
-        key={formulario.version}
-        abierto={formulario.abierto}
-        usuario={formulario.usuario}
-        esPropio={formulario.usuario !== null && esPropio(formulario.usuario)}
-        alCerrar={cerrarFormulario}
-        alRegistrar={registrado}
-        alActualizar={(u) => {
-          cerrarFormulario();
-          mostrar('exito', 'Cambios guardados', <>{nombreDe(u)}.</>);
-          lista.recargar();
-        }}
-      />
-
-      <ModalClave clave={clave} alCerrar={() => setClave(null)} />
-
-      <Modal
-        abierto={aRestablecer !== null}
-        titulo="Restablecer contraseña"
-        icono={<KeyRound />}
-        alCerrar={() => setARestablecer(null)}
-        bloqueado={restableciendo}
-        acciones={
-          <>
-            <Boton variante="secundario" onClick={() => setARestablecer(null)} disabled={restableciendo}>Cancelar</Boton>
-            <Boton onClick={confirmarRestablecer} cargando={restableciendo}>{restableciendo ? 'Guardando…' : 'Generar contraseña temporal'}</Boton>
-          </>
-        }
-      >
-        {aRestablecer && (
-          <>
-            <p>
-              Se generará una contraseña temporal para <strong>{nombreDe(aRestablecer)}</strong>. La actual dejará de funcionar.
-            </p>
-            <p className="texto-secundario">Si la cuenta está bloqueada por intentos fallidos, también se desbloquea.</p>
-            {errorRestablecer && <Alerta tipo="error" titulo="No se pudo restablecer">{errorRestablecer}</Alerta>}
-          </>
-        )}
-      </Modal>
-
       <Modal
         abierto={cambio !== null}
         titulo={cambio?.estado ? 'Desactivar usuario' : 'Activar usuario'}
@@ -284,7 +175,7 @@ export default function GestionUsuarios() {
                 ? 'Podrá volver a ingresar al portal.'
                 : cambio.tipo === 'BIBLIOTECARIO'
                   ? 'No podrá ingresar al portal. Debe quedar al menos un bibliotecario activo.'
-                  : 'No podrá ingresar al portal ni recibir préstamos. No se puede desactivar si tiene préstamos activos o reservas pendientes.'}
+                  : 'No podrá ingresar al portal ni pedir préstamos o reservas. Sus préstamos pendientes siguen vigentes hasta que los devuelva.'}
             </p>
             {errorCambio && <Alerta tipo="error" titulo="No se pudo cambiar el estado">{errorCambio}</Alerta>}
           </>

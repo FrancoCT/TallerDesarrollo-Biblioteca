@@ -36,7 +36,7 @@ public class PublicadorUsuarios {
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void publicar(UsuarioEvento evento) {
+    public void publicar(EventoSaliente evento) {
         try {
             Message mensaje = MessageBuilder.withBody(json.writeValueAsBytes(evento))
                     .setContentType(MessageProperties.CONTENT_TYPE_JSON)

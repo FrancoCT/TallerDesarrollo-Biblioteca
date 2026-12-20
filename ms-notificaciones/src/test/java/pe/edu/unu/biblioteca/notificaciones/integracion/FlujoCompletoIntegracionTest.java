@@ -75,7 +75,7 @@ class FlujoCompletoIntegracionTest {
         String asunto = "Comprobante de préstamo N.º " + preCodigo;
         EventoRecibido evento = new EventoRecibido(eventoId, "PRESTAMO_REGISTRADO",
                 LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS), 2, "ana.rios@gmail.com", "Ana Ríos",
-                preCodigo, null, "Clean Code", LocalDate.now().plusDays(14), null, null, null);
+                preCodigo, null, "Clean Code", LocalDate.now().plusDays(14), null, null, null, null, null);
 
         publicar(evento);
         Notificacion n = esperarEstado(EstadoNotificacion.ENVIADO);

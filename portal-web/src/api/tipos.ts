@@ -110,26 +110,12 @@ export interface Usuario {
 }
 
 // ms-usuarios: POST/PUT /api/usuarios
-export interface UsuarioRequest {
+// ms-usuarios: POST /api/auth/registro y /reenviar-codigo (fase 3: autorregistro validado contra el padrón)
+export interface RegistroRespuesta {
   codigoUniversitario: string;
-  dni: string;
-  nombres: string;
-  apellidos: string;
+  /** Correo institucional enmascarado: an***@unu.edu.pe */
   correo: string;
-  tipo: TipoUsuario;
-}
-
-// ms-usuarios: POST /api/usuarios (la contraseña inicial llega una sola vez)
-export interface UsuarioCreado {
-  usuario: Usuario;
-  passwordInicial: string;
-}
-
-// ms-usuarios: POST /api/usuarios/{id}/restablecer-password (P4; la contraseña llega una sola vez)
-export interface PasswordRestablecida {
-  usuCodigo: number;
-  passwordTemporal: string;
-  cuentaDesbloqueada: boolean;
+  minutosVigencia: number;
 }
 
 // ms-libros: POST/PUT /api/libros

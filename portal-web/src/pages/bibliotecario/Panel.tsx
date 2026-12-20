@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BookPlus, CalendarX, ChartBar, ConciergeBell, RotateCcw, UserPlus, type LucideIcon } from 'lucide-react';
+import { BookPlus, CalendarX, ChartBar, ConciergeBell, RotateCcw, Users, type LucideIcon } from 'lucide-react';
 import { listarVencidos, masPrestados } from '../../api/servicios';
 import { useSesion } from '../../auth/AuthContext';
 import { Alerta, Boton, Cargando, EstadoVacio, Tarjeta } from '../../components/ui';
@@ -13,7 +13,7 @@ export const DIAS_REPORTE = 90;
 const ACCESOS: { a: string; texto: string; detalle: string; icono: LucideIcon }[] = [
   { a: '/mostrador', texto: 'Atender en mostrador', detalle: 'Préstamos, devoluciones y entrega de reservas', icono: ConciergeBell },
   { a: '/gestion/libros?nuevo=1', texto: 'Registrar libro', detalle: 'Agregar un título al catálogo', icono: BookPlus },
-  { a: '/gestion/usuarios?nuevo=1', texto: 'Registrar usuario', detalle: 'Alta de un alumno, docente o bibliotecario', icono: UserPlus },
+  { a: '/gestion/usuarios', texto: 'Usuarios', detalle: 'Buscar cuentas y activarlas o desactivarlas', icono: Users },
 ];
 
 export default function Panel() {

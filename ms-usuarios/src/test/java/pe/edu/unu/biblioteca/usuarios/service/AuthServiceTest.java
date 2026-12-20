@@ -12,7 +12,9 @@ import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
 import pe.edu.unu.biblioteca.usuarios.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.NoAutenticadoException;
+import pe.edu.unu.biblioteca.usuarios.entity.Verificacion;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.VerificacionRepository;
 
 import java.time.*;
 import java.util.Optional;
@@ -35,12 +37,13 @@ class AuthServiceTest {
 
     @Mock UsuarioRepository usuarioRepository;
     @Mock JwtService jwtService;
+    @Mock VerificacionRepository verificacionRepository;
 
     AuthService service;
 
     @BeforeEach
     void setUp() {
-        service = new AuthService(usuarioRepository, ENCODER, jwtService, clock, 5, 15);
+        service = new AuthService(usuarioRepository, verificacionRepository, ENCODER, jwtService, clock, 5, 15);
     }
 
     private Usuario usuario(int codigo, TipoUsuario tipo) {
@@ -236,5 +239,36 @@ class AuthServiceTest {
                 .hasFieldOrPropertyWithValue("codigo", "PASSWORD_REPETIDA");
 
         verify(usuarioRepository, never()).save(any());
+    }
+
+    // Fase 3: registro por cuenta propia sin el código del correo institucional => sin sesión
+    @Test
+    void cuentaSinVerificarConPasswordCorrectaDa403() {
+        Usuario u = usuario(9, TipoUsuario.ALUMNO);
+        existe(u);
+        Verificacion v = new Verificacion();
+        v.setUsuCodigo(9);
+        v.setProposito(Verificacion.Proposito.REGISTRO);
+        when(verificacionRepository.findById(9)).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> service.login("ana.rios@gmail.com", CLAVE))
+                .isInstanceOf(AccesoDenegadoException.class)
+                .hasFieldOrPropertyWithValue("codigo", "CUENTA_NO_VERIFICADA");
+
+        verifyNoInteractions(jwtService);
+    }
+
+    // Un código de RECUPERACIÓN pendiente no impide ingresar (quizá recordó la contraseña)
+    @Test
+    void recuperacionPendienteNoImpideIngresar() {
+        Usuario u = usuario(2, TipoUsuario.ALUMNO);
+        existe(u);
+        tokenSimulado();
+        Verificacion v = new Verificacion();
+        v.setUsuCodigo(2);
+        v.setProposito(Verificacion.Proposito.RECUPERACION);
+        when(verificacionRepository.findById(2)).thenReturn(Optional.of(v));
+
+        assertThat(service.login("ana.rios@gmail.com", CLAVE).token()).isEqualTo("token-jwt");
     }
 }

@@ -1,16 +1,23 @@
 package pe.edu.unu.biblioteca.notificaciones.entity;
 
-// Mismos nombres que TipoEvento de ms-prestamos (contrato del evento)
+// Mismos nombres que TipoEvento de ms-prestamos y CodigoCuentaEvento de ms-usuarios (contrato del evento)
 public enum TipoEvento {
     PRESTAMO_REGISTRADO,
     PRESTAMO_POR_VENCER,
     DEVOLUCION_REGISTRADA,
     SANCION_GENERADA,
     RESERVA_REGISTRADA,
-    RESERVA_VENCIDA;
+    RESERVA_VENCIDA,
+    // ms-usuarios (fase 3): código de 6 dígitos para verificar la cuenta o recuperar la contraseña
+    CODIGO_VERIFICACION,
+    CODIGO_RECUPERACION;
 
-    // Los 2 eventos de reserva llevan ResNumero; los otros 4 llevan PreCodigo
+    // Los 2 eventos de reserva llevan ResNumero; los 4 de préstamo llevan PreCodigo; los de cuenta, ninguno
     public boolean esDeReserva() {
         return this == RESERVA_REGISTRADA || this == RESERVA_VENCIDA;
+    }
+
+    public boolean esDeCuenta() {
+        return this == CODIGO_VERIFICACION || this == CODIGO_RECUPERACION;
     }
 }

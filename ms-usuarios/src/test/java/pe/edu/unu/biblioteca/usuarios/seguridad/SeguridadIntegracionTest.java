@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import pe.edu.unu.biblioteca.usuarios.entity.Verificacion;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
+import pe.edu.unu.biblioteca.usuarios.repository.VerificacionRepository;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,18 +21,23 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Prueba de punta a punta con el servidor real y la BD de Docker.
-// No cambia contraseñas y borra el usuario que registra (deja la BD como estaba).
+// No cambia contraseñas de los usuarios de prueba y borra la cuenta que se registra (deja la BD como estaba).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SeguridadIntegracionTest {
 
     static final Pattern TOKEN = Pattern.compile("\"token\":\"([^\"]+)\"");
-    static final Pattern PASSWORD_INICIAL = Pattern.compile("\"passwordInicial\":\"([^\"]+)\"");
-    static final String CODIGO_PRUEBA = "2026000099";
+    // Diego Flores, del padrón (V2) y sin cuenta. El test lo registra y lo borra al terminar.
+    static final String CODIGO_PRUEBA = "2026000102";
+    static final String DNI_PRUEBA = "71000102";
+    static final String CORREO_PRUEBA = "diego.flores@unu.edu.pe";
+    static final String CODIGO_CORREO = "135790";
 
     @Value("${local.server.port}")
     int puerto;
 
     @Autowired UsuarioRepository usuarioRepository;
+    @Autowired VerificacionRepository verificacionRepository;
+    @Autowired PasswordEncoder passwordEncoder;
 
     final HttpClient http = HttpClient.newHttpClient();
 
@@ -64,17 +72,13 @@ class SeguridadIntegracionTest {
     }
 
     private HttpResponse<String> post(String ruta, String token, String cuerpo) throws IOException, InterruptedException {
-        HttpRequest req = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create("http://localhost:" + puerto + ruta))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + token)
-                .POST(HttpRequest.BodyPublishers.ofString(cuerpo))
-                .build();
-        return http.send(req, HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static String lector(String codigo, String dni, String correo) {
-        return "{\"codigoUniversitario\":\"" + codigo + "\",\"dni\":\"" + dni + "\",\"nombres\":\"Prueba\","
-                + "\"apellidos\":\"Extremo A Extremo\",\"correo\":\"" + correo + "\",\"tipo\":\"ALUMNO\"}";
+                .POST(HttpRequest.BodyPublishers.ofString(cuerpo));
+        if (token != null) {
+            req.header("Authorization", "Bearer " + token);
+        }
+        return http.send(req.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
@@ -140,35 +144,89 @@ class SeguridadIntegracionTest {
         assertThat(login("jorge.ruiz@gmail.com", "Clave2026").statusCode()).isEqualTo(200);
     }
 
-    // ---------- CU-05: gestión de lectores ----------
+    // ---------- Fase 3: autorregistro validado contra el padrón ----------
+    // El test hace de estudiante que lee su correo: reemplaza el hash del código por uno conocido.
 
-    @Test
-    void bibliotecarioRegistraLectorQueIngresaConSuContrasenaInicial() throws Exception {
-        String rosa = token("rosa.vela@gmail.com");
+    private void codigoConocido(String codigoUniversitario) {
+        Integer id = usuarioRepository.findByCodigoUniversitario(codigoUniversitario).orElseThrow().getCodigo();
+        Verificacion v = verificacionRepository.findById(id).orElseThrow();
+        v.setCodigoHash(passwordEncoder.encode(CODIGO_CORREO));
+        verificacionRepository.save(v);
+    }
 
-        HttpResponse<String> creado = post("/api/usuarios", rosa, lector(CODIGO_PRUEBA, "79999999", "prueba.e2e@gmail.com"));
-        assertThat(creado.statusCode()).isEqualTo(201);
-        Matcher m = PASSWORD_INICIAL.matcher(creado.body());
-        assertThat(m.find()).isTrue();
-
-        HttpResponse<String> ingreso = login("prueba.e2e@gmail.com", m.group(1));
-        assertThat(ingreso.statusCode()).isEqualTo(200);
-        assertThat(ingreso.body()).contains("\"debeCambiarPassword\":true");
-
-        // Mismo DNI con otro código y otro correo -> 409 indicando el dato repetido
-        HttpResponse<String> duplicado = post("/api/usuarios", rosa, lector("2026000098", "79999999", "otra.e2e@gmail.com"));
-        assertThat(duplicado.statusCode()).isEqualTo(409);
-        assertThat(duplicado.body()).contains("\"codigo\":\"DNI_DUPLICADO\"");
+    private static String registro(String codigo, String dni) {
+        return "{\"codigoUniversitario\":\"" + codigo + "\",\"dni\":\"" + dni + "\",\"password\":\"MiClave2026\"}";
     }
 
     @Test
-    void alumnoNoPuedeRegistrarNiListar() throws Exception {
-        String ana = token("ana.rios@gmail.com");
+    void alumnoDelPadronSeRegistraVerificaEIngresa() throws Exception {
+        HttpResponse<String> reg = post("/api/auth/registro", null, registro(CODIGO_PRUEBA, DNI_PRUEBA));
+        assertThat(reg.statusCode()).isEqualTo(201);
+        assertThat(reg.body()).contains("\"correo\":\"di***@unu.edu.pe\"");
 
-        HttpResponse<String> registro = post("/api/usuarios", ana, lector(CODIGO_PRUEBA, "79999999", "prueba.e2e@gmail.com"));
-        assertThat(registro.statusCode()).isEqualTo(403);
+        // Sin verificar no hay sesión, aunque la contraseña sea correcta
+        HttpResponse<String> antes = login(CORREO_PRUEBA, "MiClave2026");
+        assertThat(antes.statusCode()).isEqualTo(403);
+        assertThat(antes.body()).contains("\"codigo\":\"CUENTA_NO_VERIFICADA\"");
 
-        assertThat(get("/api/usuarios?tipo=ALUMNO", ana).statusCode()).isEqualTo(403);
+        codigoConocido(CODIGO_PRUEBA);
+        HttpResponse<String> malo = post("/api/auth/verificar", null,
+                "{\"codigoUniversitario\":\"" + CODIGO_PRUEBA + "\",\"codigo\":\"000000\"}");
+        assertThat(malo.statusCode()).isEqualTo(400);
+        assertThat(malo.body()).contains("\"codigo\":\"CODIGO_INCORRECTO\"").contains("4 intento");
+
+        HttpResponse<String> ok = post("/api/auth/verificar", null,
+                "{\"codigoUniversitario\":\"" + CODIGO_PRUEBA + "\",\"codigo\":\"" + CODIGO_CORREO + "\"}");
+        assertThat(ok.statusCode()).isEqualTo(200);
+        assertThat(ok.body()).contains("\"token\"").contains("\"rol\":\"ALUMNO\"")
+                .contains("\"debeCambiarPassword\":false");
+
+        // Ya verificada: ingresa con su correo institucional y no puede registrarse otra vez
+        assertThat(login(CORREO_PRUEBA, "MiClave2026").statusCode()).isEqualTo(200);
+        HttpResponse<String> otraVez = post("/api/auth/registro", null, registro(CODIGO_PRUEBA, DNI_PRUEBA));
+        assertThat(otraVez.statusCode()).isEqualTo(409);
+        assertThat(otraVez.body()).contains("\"codigo\":\"YA_REGISTRADO\"");
+    }
+
+    @Test
+    void quienNoFiguraONoEstaVigenteNoPuedeRegistrarse() throws Exception {
+        HttpResponse<String> dniAjeno = post("/api/auth/registro", null, registro(CODIGO_PRUEBA, "70000002"));
+        assertThat(dniAjeno.statusCode()).isEqualTo(409);
+        assertThat(dniAjeno.body()).contains("\"codigo\":\"NO_FIGURA_EN_PADRON\"");
+
+        HttpResponse<String> egresado = post("/api/auth/registro", null, registro("2018000104", "71000104"));
+        assertThat(egresado.statusCode()).isEqualTo(409);
+        assertThat(egresado.body()).contains("\"codigo\":\"NO_VIGENTE\"");
+
+        HttpResponse<String> mal = post("/api/auth/registro", null,
+                "{\"codigoUniversitario\":\"12\",\"dni\":\"x\",\"password\":\"corta\"}");
+        assertThat(mal.statusCode()).isEqualTo(400);
+        assertThat(usuarioRepository.findByCodigoUniversitario("2018000104")).isEmpty();
+    }
+
+    @Test
+    void recuperarContrasenaConCodigoDelCorreo() throws Exception {
+        post("/api/auth/registro", null, registro(CODIGO_PRUEBA, DNI_PRUEBA));
+        codigoConocido(CODIGO_PRUEBA);
+        post("/api/auth/verificar", null, "{\"codigoUniversitario\":\"" + CODIGO_PRUEBA + "\",\"codigo\":\"" + CODIGO_CORREO + "\"}");
+
+        // Responde igual exista o no el correo
+        assertThat(post("/api/auth/recuperar", null, "{\"correo\":\"nadie@unu.edu.pe\"}").statusCode()).isEqualTo(202);
+        assertThat(post("/api/auth/recuperar", null, "{\"correo\":\"" + CORREO_PRUEBA + "\"}").statusCode()).isEqualTo(202);
+
+        codigoConocido(CODIGO_PRUEBA);
+        HttpResponse<String> r = post("/api/auth/restablecer", null, "{\"correo\":\"" + CORREO_PRUEBA
+                + "\",\"codigo\":\"" + CODIGO_CORREO + "\",\"passwordNueva\":\"Nueva2026x\"}");
+        assertThat(r.statusCode()).isEqualTo(204);
+        assertThat(login(CORREO_PRUEBA, "MiClave2026").statusCode()).isEqualTo(401);
+        assertThat(login(CORREO_PRUEBA, "Nueva2026x").statusCode()).isEqualTo(200);
+    }
+
+    // ---------- CU-05: el bibliotecario ya no crea cuentas; busca y activa/desactiva ----------
+
+    @Test
+    void alumnoNoPuedeListar() throws Exception {
+        assertThat(get("/api/usuarios?tipo=ALUMNO", token("ana.rios@gmail.com")).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -184,9 +242,7 @@ class SeguridadIntegracionTest {
         assertThat(busqueda.body()).contains("\"usuCodigo\":2");
     }
 
-    // ---------- P4: bibliotecarios y restablecer contraseña ----------
-
-    static final Pattern PASSWORD_TEMPORAL = Pattern.compile("\"passwordTemporal\":\"([^\"]+)\"");
+    // ---------- P4: bibliotecarios ----------
 
     @Test
     void p4_listarBibliotecarios() throws Exception {
@@ -194,47 +250,5 @@ class SeguridadIntegracionTest {
 
         assertThat(r.statusCode()).isEqualTo(200);
         assertThat(r.body()).contains("\"usuCodigo\":1").contains("\"tipo\":\"BIBLIOTECARIO\"").doesNotContain("\"tipo\":\"ALUMNO\"");
-    }
-
-    // Solo usa el usuario de prueba (se borra en @AfterEach): la BD queda como estaba
-    @Test
-    void p4_restablecerDesbloqueaYPermiteIngresarConLaTemporal() throws Exception {
-        String rosa = token("rosa.vela@gmail.com");
-        HttpResponse<String> creado = post("/api/usuarios", rosa, lector(CODIGO_PRUEBA, "79999999", "prueba.e2e@gmail.com"));
-        assertThat(creado.statusCode()).isEqualTo(201);
-        String id = creado.body().replaceAll("(?s).*\"usuCodigo\":(\\d+).*", "$1");
-
-        for (int i = 0; i < 5; i++) {   // seguridad.max-intentos = 5
-            login("prueba.e2e@gmail.com", "Incorrecta1");
-        }
-        assertThat(login("prueba.e2e@gmail.com", "Incorrecta1").body()).contains("\"codigo\":\"CUENTA_BLOQUEADA\"");
-
-        HttpResponse<String> r = post("/api/usuarios/" + id + "/restablecer-password", rosa, "");
-        assertThat(r.statusCode()).isEqualTo(200);
-        assertThat(r.body()).contains("\"usuCodigo\":" + id).contains("\"cuentaDesbloqueada\":true");
-        Matcher m = PASSWORD_TEMPORAL.matcher(r.body());
-        assertThat(m.find()).isTrue();
-
-        HttpResponse<String> ingreso = login("prueba.e2e@gmail.com", m.group(1));
-        assertThat(ingreso.statusCode()).isEqualTo(200);
-        assertThat(ingreso.body()).contains("\"debeCambiarPassword\":true");
-    }
-
-    @Test
-    void p4_restablecerLaPropiaDa409YUnAlumnoNoPuedeRestablecer() throws Exception {
-        HttpResponse<String> propia = post("/api/usuarios/1/restablecer-password", token("rosa.vela@gmail.com"), "");
-        assertThat(propia.statusCode()).isEqualTo(409);
-        assertThat(propia.body()).contains("\"codigo\":\"USAR_CAMBIAR_PASSWORD\"");
-
-        HttpResponse<String> alumno = post("/api/usuarios/1/restablecer-password", token("ana.rios@gmail.com"), "");
-        assertThat(alumno.statusCode()).isEqualTo(403);
-    }
-
-    @Test
-    void p4_restablecerUnInactivoDa409() throws Exception {
-        HttpResponse<String> r = post("/api/usuarios/8/restablecer-password", token("rosa.vela@gmail.com"), "");   // Pedro, inactivo
-
-        assertThat(r.statusCode()).isEqualTo(409);
-        assertThat(r.body()).contains("\"codigo\":\"USUARIO_INACTIVO\"");
     }
 }

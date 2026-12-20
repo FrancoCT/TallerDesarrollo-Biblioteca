@@ -16,18 +16,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     // CU-01 login (la collation de la BD no distingue mayúsculas)
     Optional<Usuario> findByCorreo(String correo);
 
-    // Contrato con ms-prestamos: GET /api/usuarios/codigo/{codigo}
+    // Registro (¿ya tiene cuenta?) y mostrador del portal: GET /api/usuarios/codigo/{codigo}
     Optional<Usuario> findByCodigoUniversitario(String codigoUniversitario);
-
-    // Validación de duplicados (409 indicando qué dato se repite)
-    boolean existsByCodigoUniversitario(String codigoUniversitario);
-    boolean existsByDni(String dni);
-    boolean existsByCorreo(String correo);
-
-    // Duplicados al editar: excluye al propio usuario
-    boolean existsByCodigoUniversitarioAndCodigoNot(String codigoUniversitario, Integer codigo);
-    boolean existsByDniAndCodigoNot(String dni, Integer codigo);
-    boolean existsByCorreoAndCodigoNot(String correo, Integer codigo);
 
     // P4 (ULTIMO_BIBLIOTECARIO): bibliotecarios activos con SELECT ... FOR UPDATE. Si dos bibliotecarios
     // se desactivan uno al otro a la vez, la segunda transacción espera y ve el resultado de la primera.

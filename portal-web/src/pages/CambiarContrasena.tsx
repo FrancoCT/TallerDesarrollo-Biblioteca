@@ -94,7 +94,7 @@ export default function CambiarContrasena() {
               <h1>{obligatorio ? 'Crea tu nueva contraseña' : 'Cambiar contraseña'}</h1>
               {obligatorio && (
                 <Alerta tipo="aviso" titulo="Primer ingreso">
-                  Por seguridad, debes cambiar la contraseña que te entregó la biblioteca antes de continuar.
+                  Por seguridad, debes cambiar tu contraseña temporal antes de continuar.
                 </Alerta>
               )}
               {problema && <Alerta tipo="error">{problema}</Alerta>}

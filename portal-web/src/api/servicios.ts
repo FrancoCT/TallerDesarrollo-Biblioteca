@@ -2,13 +2,28 @@
 import { pedir } from './cliente';
 import type {
   Categoria, CategoriaRequest, Comprobante, LibroCatalogo, LibroContrato, LibroRequest, LoginResponse, MasPrestado,
-  MisPrestamos, Pagina, PasswordRestablecida, ReservaCreada, ReservaDetalle, ReservaItem, TipoUsuario, Usuario, UsuarioCreado,
-  UsuarioRequest, Vencido,
+  MisPrestamos, Pagina, RegistroRespuesta, ReservaCreada, ReservaDetalle, ReservaItem, TipoUsuario, Usuario, Vencido,
 } from './tipos';
 
 // ---------- ms-usuarios ----------
 export const ingresar = (correo: string, password: string) =>
   pedir<LoginResponse>('/api/auth/login', { metodo: 'POST', cuerpo: { correo, password }, publica: true });
+
+// Autoservicio de la cuenta (fase 3): registro con código al correo institucional y recuperación
+export const registrarme = (codigoUniversitario: string, dni: string, password: string) =>
+  pedir<RegistroRespuesta>('/api/auth/registro', { metodo: 'POST', cuerpo: { codigoUniversitario, dni, password }, publica: true });
+
+export const verificarCuenta = (codigoUniversitario: string, codigo: string) =>
+  pedir<LoginResponse>('/api/auth/verificar', { metodo: 'POST', cuerpo: { codigoUniversitario, codigo }, publica: true });
+
+export const reenviarCodigo = (codigoUniversitario: string) =>
+  pedir<RegistroRespuesta>('/api/auth/reenviar-codigo', { metodo: 'POST', cuerpo: { codigoUniversitario }, publica: true });
+
+export const pedirRecuperacion = (correo: string) =>
+  pedir<{ mensaje: string }>('/api/auth/recuperar', { metodo: 'POST', cuerpo: { correo }, publica: true });
+
+export const restablecerContrasena = (correo: string, codigo: string, passwordNueva: string) =>
+  pedir<void>('/api/auth/restablecer', { metodo: 'POST', cuerpo: { correo, codigo, passwordNueva }, publica: true });
 
 export const cambiarContrasena = (usuCodigo: number, passwordActual: string, passwordNueva: string) =>
   pedir<void>(`/api/usuarios/${usuCodigo}/password`, { metodo: 'PATCH', cuerpo: { passwordActual, passwordNueva } });
@@ -26,17 +41,9 @@ export function listarUsuarios(tipo: TipoUsuario | null, q: string) {
   return pedir<Usuario[]>(`/api/usuarios${consulta ? `?${consulta}` : ''}`);
 }
 
-export const registrarUsuario = (datos: UsuarioRequest) =>
-  pedir<UsuarioCreado>('/api/usuarios', { metodo: 'POST', cuerpo: datos });
-
-export const actualizarUsuario = (usuCodigo: number, datos: UsuarioRequest) =>
-  pedir<Usuario>(`/api/usuarios/${usuCodigo}`, { metodo: 'PUT', cuerpo: datos });
-
 export const cambiarEstadoUsuario = (usuCodigo: number, activo: boolean) =>
   pedir<Usuario>(`/api/usuarios/${usuCodigo}/estado`, { metodo: 'PATCH', cuerpo: { activo } });
 
-export const restablecerPassword = (usuCodigo: number) =>
-  pedir<PasswordRestablecida>(`/api/usuarios/${usuCodigo}/restablecer-password`, { metodo: 'POST' });
 
 // ---------- ms-libros ----------
 export function buscarLibros(q: string, categoria: number | null, pagina: number) {

@@ -48,7 +48,7 @@ class NotificacionServiceTest {
 
     static EventoRecibido prestamo() {
         return new EventoRecibido(ID, "PRESTAMO_REGISTRADO", LocalDateTime.now(), 2, "ana.rios@gmail.com",
-                "Ana Ríos", 15, null, "Clean Code", LocalDate.of(2026, 11, 13), null, null, null);
+                "Ana Ríos", 15, null, "Clean Code", LocalDate.of(2026, 11, 13), null, null, null, null, null);
     }
 
     static Notificacion pendiente(int intentos) {
@@ -184,7 +184,7 @@ class NotificacionServiceTest {
     void reservaGuardaResNumeroYPreCodigoNulo() {
         EventoRecibido reserva = new EventoRecibido(ID, "RESERVA_REGISTRADA", LocalDateTime.now(), 2,
                 "ana.rios@gmail.com", "Ana Ríos", 99, "R-000007", "Clean Code", null, null, null,
-                LocalDateTime.of(2026, 11, 1, 16, 30));
+                LocalDateTime.of(2026, 11, 1, 16, 30), null, null);
 
         servicio.procesar(reserva);
 
@@ -204,32 +204,62 @@ class NotificacionServiceTest {
     @Test
     void tipoDesconocidoVaDirectoALaDlq() {
         assertInvalido(new EventoRecibido(ID, "LIBRO_PERDIDO", null, 2, "ana.rios@gmail.com", "Ana", 15,
-                null, "Clean Code", null, null, null, null));
+                null, "Clean Code", null, null, null, null, null, null));
     }
 
     @Test
     void correoInvalidoVaDirectoALaDlq() {
         assertInvalido(new EventoRecibido(ID, "PRESTAMO_REGISTRADO", null, 2, "ana.rios-gmail.com", "Ana", 15,
-                null, "Clean Code", null, null, null, null));
+                null, "Clean Code", null, null, null, null, null, null));
     }
 
     @Test
     void reservaSinResNumeroVaDirectoALaDlq() {
         assertInvalido(new EventoRecibido(ID, "RESERVA_VENCIDA", null, 2, "ana.rios@gmail.com", "Ana", null,
-                null, "Clean Code", null, null, null, null));
+                null, "Clean Code", null, null, null, null, null, null));
     }
 
     @Test
     void sinEventoIdVaDirectoALaDlq() {
         assertInvalido(new EventoRecibido(null, "PRESTAMO_REGISTRADO", null, 2, "ana.rios@gmail.com", "Ana", 15,
-                null, "Clean Code", null, null, null, null));
+                null, "Clean Code", null, null, null, null, null, null));
     }
 
     @Test
     void prestamoSinPreCodigoOUsuarioInvalidoVanDirectoALaDlq() {
         assertInvalido(new EventoRecibido(ID, "DEVOLUCION_REGISTRADA", null, 2, "ana.rios@gmail.com", "Ana", null,
-                null, "Clean Code", null, 0, null, null));
+                null, "Clean Code", null, 0, null, null, null, null));
         assertInvalido(new EventoRecibido(ID, "PRESTAMO_REGISTRADO", null, 0, "ana.rios@gmail.com", "Ana", 15,
-                null, "Clean Code", null, null, null, null));
+                null, "Clean Code", null, null, null, null, null, null));
+    }
+
+    // ---------- Fase 3: códigos de cuenta que pide ms-usuarios ----------
+
+    static EventoRecibido codigoVerificacion(String codigo) {
+        return new EventoRecibido(ID, "CODIGO_VERIFICACION", LocalDateTime.now(), 9, "lucia.mendoza@unu.edu.pe",
+                "Lucía Mendoza Ruiz", null, null, null, null, null, null, null, codigo, 15);
+    }
+
+    @Test
+    void codigoDeCuentaLlegaEnElCorreoPeroElHistorialLoGuardaOculto() {
+        servicio.procesar(codigoVerificacion("482913"));
+
+        org.mockito.ArgumentCaptor<SimpleMailMessage> c = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(c.capture());
+        assertThat(c.getValue().getTo()).containsExactly("lucia.mendoza@unu.edu.pe");
+        assertThat(c.getValue().getText()).contains("482913").contains("15 minutos");
+
+        Notificacion n = guardada();
+        assertThat(n.getTipo()).isEqualTo(TipoEvento.CODIGO_VERIFICACION);
+        assertThat(n.getEstado()).isEqualTo(EstadoNotificacion.ENVIADO);
+        assertThat(n.getPreCodigo()).isNull();
+        assertThat(n.getResNumero()).isNull();
+        assertThat(n.getMensaje()).doesNotContain("482913").contains("******");
+    }
+
+    @Test
+    void eventoDeCuentaSinCodigoValidoVaDirectoALaDlq() {
+        assertInvalido(codigoVerificacion(null));
+        assertInvalido(codigoVerificacion("12ab56"));
     }
 }

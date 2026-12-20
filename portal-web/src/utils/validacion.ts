@@ -23,3 +23,14 @@ export const esCodigoReserva = (v: string) => /^R-\d{6}$/.test(v);
 
 /** Solo dígitos, hasta n caracteres (para campos numéricos mientras se escribe) */
 export const soloDigitos = (v: string, n: number) => v.replace(/\D/g, '').slice(0, n);
+
+// Autoservicio de la cuenta (fase 3): mismas reglas que RegistroRequest / RestablecerRequest de ms-usuarios
+export const esCodigoVerificacion = (v: string) => /^\d{6}$/.test(v);
+
+export function errorContrasena(v: string): string | undefined {
+  if (!v) return 'La contraseña es obligatoria';
+  if (!/^(?=.*[A-Za-z])(?=.*\d).{8,72}$/.test(v)) {
+    return 'Entre 8 y 72 caracteres, con al menos una letra y un número';
+  }
+  return undefined;
+}

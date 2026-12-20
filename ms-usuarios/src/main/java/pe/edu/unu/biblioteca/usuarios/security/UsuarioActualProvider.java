@@ -18,10 +18,10 @@ public class UsuarioActualProvider {
         return new UsuarioActual(Integer.valueOf(jwt.getSubject()), jwt.getClaimAsString("rol"));
     }
 
-    // El propio usuario, el bibliotecario o un servicio interno (tareas programadas de ms-prestamos)
-    public UsuarioActual requerirPropietarioBibliotecarioOServicio(Integer usuCodigo) {
+    // El propio usuario o el bibliotecario (ningún otro servicio llama a ms-usuarios)
+    public UsuarioActual requerirPropietarioOBibliotecario(Integer usuCodigo) {
         UsuarioActual u = obtener();
-        if (!u.esBibliotecario() && !u.esServicio() && !u.usuCodigo().equals(usuCodigo)) {
+        if (!u.esBibliotecario() && !u.usuCodigo().equals(usuCodigo)) {
             throw new AccesoDenegadoException("ACCESO_AJENO", "Solo puede consultar sus propios datos");
         }
         return u;

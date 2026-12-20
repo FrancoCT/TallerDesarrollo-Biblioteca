@@ -1,23 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, LogIn, Mail, LockKeyhole } from 'lucide-react';
 import { ErrorApi, mensajeDe } from '../api/cliente';
 import { ingresar } from '../api/servicios';
 import { rutaInicio, useAuth } from '../auth/AuthContext';
-import IlustracionLibros from '../components/IlustracionLibros';
-import Logo from '../components/Logo';
 import { Alerta, Boton, CampoTexto } from '../components/ui';
 import type { TipoAlerta } from '../components/ui/Alerta';
-import estilos from './Ingresar.module.css';
+import estilos from './Acceso.module.css';
+import PantallaAcceso from './PantallaAcceso';
 
 interface Problema {
   tipo: TipoAlerta;
   titulo?: string;
   mensaje: string;
+  /** Registro a medias: se ofrece ir a ingresar el código */
+  verificar?: boolean;
 }
 
 // Errores del login en ms-usuarios: 401 NO_AUTENTICADO ("Correo o contraseña incorrectos"),
-// 401 CUENTA_BLOQUEADA (con la hora de desbloqueo) y 403 CUENTA_DESACTIVADA
+// 401 CUENTA_BLOQUEADA (con la hora de desbloqueo), 403 CUENTA_DESACTIVADA y 403 CUENTA_NO_VERIFICADA
 function problemaDe(e: unknown): Problema {
   if (!(e instanceof ErrorApi)) return { tipo: 'error', mensaje: mensajeDe(e) };
   switch (e.codigo) {
@@ -27,6 +28,8 @@ function problemaDe(e: unknown): Problema {
       return { tipo: 'error', titulo: 'Cuenta bloqueada temporalmente', mensaje: e.message };
     case 'CUENTA_DESACTIVADA':
       return { tipo: 'aviso', titulo: 'Cuenta inactiva', mensaje: e.message };
+    case 'CUENTA_NO_VERIFICADA':
+      return { tipo: 'aviso', titulo: 'Falta verificar tu cuenta', mensaje: e.message, verificar: true };
     default:
       return { tipo: 'error', mensaje: e.message };
   }
@@ -82,77 +85,65 @@ export default function Ingresar() {
   }
 
   return (
-    <div className={estilos.pantalla}>
-      <section className={estilos.panel} aria-hidden="true">
-        <Logo />
-        {/* Título, texto y estante en un solo bloque centrado verticalmente */}
-        <div className={estilos.bloque}>
-          <div className={estilos.panelTexto}>
-            <p className={estilos.lema}>Tu biblioteca, a un clic</p>
-            <p className={estilos.descripcion}>
-              Consulta el catálogo, reserva libros y revisa tus préstamos desde cualquier lugar.
-            </p>
-          </div>
-          <IlustracionLibros />
-        </div>
-      </section>
+    <PantallaAcceso>
+      <h1>Ingresar</h1>
+      <p className="texto-secundario">Usa el correo de tu cuenta y tu contraseña.</p>
 
-      <main className={estilos.lado}>
-        <div className={estilos.formulario}>
-          <div className={estilos.logoMovil}>
-            <Logo />
-          </div>
-          <h1>Ingresar</h1>
-          <p className="texto-secundario">Usa tu correo y la contraseña que te dio la biblioteca.</p>
+      {aviso && <Alerta tipo="aviso" alCerrar={limpiarAviso}>{aviso}</Alerta>}
+      {problema && (
+        <Alerta
+          tipo={problema.tipo}
+          titulo={problema.titulo}
+          accion={problema.verificar ? <Boton tamano="sm" variante="secundario" a="/registro?paso=codigo">Ingresar el código</Boton> : undefined}
+        >
+          {problema.mensaje}
+        </Alerta>
+      )}
 
-          {aviso && <Alerta tipo="aviso" alCerrar={limpiarAviso}>{aviso}</Alerta>}
-          {problema && (
-            <Alerta tipo={problema.tipo} titulo={problema.titulo}>
-              {problema.mensaje}
-            </Alerta>
-          )}
+      <form onSubmit={enviar} noValidate className={estilos.campos}>
+        <CampoTexto
+          etiqueta="Correo"
+          type="email"
+          autoComplete="username"
+          inputMode="email"
+          placeholder="nombre@unu.edu.pe"
+          icono={<Mail />}
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+          error={errores.correo}
+          autoFocus
+        />
+        <CampoTexto
+          etiqueta="Contraseña"
+          type={verPassword ? 'text' : 'password'}
+          autoComplete="current-password"
+          icono={<LockKeyhole />}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={errores.password}
+          accesorio={
+            <button
+              type="button"
+              className={estilos.ver}
+              onClick={() => setVerPassword((v) => !v)}
+              aria-pressed={verPassword}
+              aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            >
+              {verPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </button>
+          }
+        />
+        <Boton type="submit" bloque cargando={enviando} icono={<LogIn aria-hidden="true" />}>
+          {enviando ? 'Ingresando…' : 'Ingresar'}
+        </Boton>
+      </form>
 
-          <form onSubmit={enviar} noValidate className={estilos.campos}>
-            <CampoTexto
-              etiqueta="Correo"
-              type="email"
-              autoComplete="username"
-              inputMode="email"
-              placeholder="nombre@gmail.com"
-              icono={<Mail />}
-              value={correo}
-              onChange={(e) => setCorreo(e.target.value)}
-              error={errores.correo}
-              autoFocus
-            />
-            <CampoTexto
-              etiqueta="Contraseña"
-              type={verPassword ? 'text' : 'password'}
-              autoComplete="current-password"
-              icono={<LockKeyhole />}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              error={errores.password}
-              accesorio={
-                <button
-                  type="button"
-                  className={estilos.ver}
-                  onClick={() => setVerPassword((v) => !v)}
-                  aria-pressed={verPassword}
-                  aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                >
-                  {verPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                </button>
-              }
-            />
-            <Boton type="submit" bloque cargando={enviando} icono={<LogIn aria-hidden="true" />}>
-              {enviando ? 'Ingresando…' : 'Ingresar'}
-            </Boton>
-          </form>
-
-          <p className={estilos.pie}>¿Olvidaste tu contraseña? Acércate al mostrador de la biblioteca.</p>
-        </div>
-      </main>
-    </div>
+      <div className={estilos.enlaces}>
+        <Link to="/recuperar">¿Olvidaste tu contraseña?</Link>
+        <span>
+          ¿Eres alumno o docente de la UNU y no tienes cuenta? <Link to="/registro">Crea tu cuenta</Link>
+        </span>
+      </div>
+    </PantallaAcceso>
   );
 }

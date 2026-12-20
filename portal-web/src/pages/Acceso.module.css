@@ -75,3 +75,12 @@
   .formulario h1 { font-size: var(--texto-2xl); }
   .logoMovil { display: block; }
 }
+
+/* Enlaces entre las pantallas de acceso (crear cuenta, olvidé mi contraseña, volver) */
+.enlaces { display: flex; flex-direction: column; gap: var(--esp-2); margin-top: var(--esp-2); text-align: center; font-size: var(--texto-sm); color: var(--gris-600); }
+.enlaces a { color: var(--verde-700); font-weight: 600; }
+
+/* Paso del registro (1 de 2) */
+.paso { font-size: var(--texto-sm); font-weight: 600; color: var(--verde-900); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.codigo input { font-size: var(--texto-2xl); letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; }

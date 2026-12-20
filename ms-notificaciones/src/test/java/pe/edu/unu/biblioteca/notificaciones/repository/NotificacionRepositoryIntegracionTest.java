@@ -55,4 +55,22 @@ class NotificacionRepositoryIntegracionTest {
         assertThat(leida.getEstado()).isEqualTo(EstadoNotificacion.PENDIENTE);
         assertThat(leida.getIntentos()).isZero();
     }
+
+    // Migración V2: la BD acepta las notificaciones de cuenta, sin préstamo ni reserva
+    @Test
+    void codigoDeVerificacionSeGuardaSinPrestamoNiReserva() {
+        Notificacion n = new Notificacion();
+        n.setEventoId(UUID.randomUUID().toString());
+        n.setUsuCodigo(9);
+        n.setTipo(TipoEvento.CODIGO_VERIFICACION);
+        n.setCorreo("lucia.mendoza@unu.edu.pe");
+        n.setAsunto("Tu código para activar la cuenta");
+        n.setMensaje("Hola Lucía: tu código de verificación es ******.");
+        n.setFechaCreacion(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+
+        Notificacion leida = repositorio.findByEventoId(repositorio.saveAndFlush(n).getEventoId()).orElseThrow();
+        assertThat(leida.getTipo()).isEqualTo(TipoEvento.CODIGO_VERIFICACION);
+        assertThat(leida.getPreCodigo()).isNull();
+        assertThat(leida.getResNumero()).isNull();
+    }
 }

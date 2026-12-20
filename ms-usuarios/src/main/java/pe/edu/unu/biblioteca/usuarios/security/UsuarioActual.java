@@ -4,6 +4,4 @@ package pe.edu.unu.biblioteca.usuarios.security;
 public record UsuarioActual(Integer usuCodigo, String rol) {
 
     public boolean esBibliotecario() { return "BIBLIOTECARIO".equals(rol); }
-
-    public boolean esServicio() { return "SERVICIO".equals(rol); }
 }

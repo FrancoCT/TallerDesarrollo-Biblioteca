@@ -19,7 +19,7 @@ class PlantillaCorreoTest {
         return new EventoRecibido("5f0c6c1e-1d2b-4c3a-9e8f-0a1b2c3d4e5f", tipo.name(), LocalDateTime.now(), 2,
                 "ana.rios@gmail.com", "Ana Ríos", 15, "R-000007", "Clean Code",
                 LocalDate.of(2026, 11, 13), diasRetraso, LocalDate.of(2026, 11, 20),
-                LocalDateTime.of(2026, 11, 1, 16, 30));
+                LocalDateTime.of(2026, 11, 1, 16, 30), "482913", 15);
     }
 
     @Test
@@ -77,9 +77,24 @@ class PlantillaCorreoTest {
     void respetaLosTamanosMaximos(TipoEvento tipo) {
         String largo = "x".repeat(700);
         EventoRecibido e = new EventoRecibido("5f0c6c1e-1d2b-4c3a-9e8f-0a1b2c3d4e5f", tipo.name(), null, 2,
-                "ana.rios@gmail.com", largo, 15, "R-" + largo, largo, null, 1, null, null);
+                "ana.rios@gmail.com", largo, 15, "R-" + largo, largo, null, 1, null, null, null, null);
         PlantillaCorreo.Correo c = plantilla.armar(tipo, e);
         assertThat(c.asunto()).hasSizeLessThanOrEqualTo(PlantillaCorreo.MAX_ASUNTO);
         assertThat(c.mensaje()).hasSizeLessThanOrEqualTo(PlantillaCorreo.MAX_MENSAJE);
+    }
+
+    @Test
+    void codigoDeVerificacion() {
+        PlantillaCorreo.Correo c = plantilla.armar(TipoEvento.CODIGO_VERIFICACION, evento(TipoEvento.CODIGO_VERIFICACION, null));
+        assertThat(c.asunto()).contains("activar la cuenta").endsWith("482913");
+        assertThat(c.mensaje()).startsWith("Hola Ana Ríos: tu código de verificación es 482913.")
+                .contains("vence en 15 minutos");
+    }
+
+    @Test
+    void codigoDeRecuperacion() {
+        PlantillaCorreo.Correo c = plantilla.armar(TipoEvento.CODIGO_RECUPERACION, evento(TipoEvento.CODIGO_RECUPERACION, null));
+        assertThat(c.asunto()).isEqualTo("Código para restablecer tu contraseña");
+        assertThat(c.mensaje()).contains("482913").contains("tu contraseña no cambia");
     }
 }

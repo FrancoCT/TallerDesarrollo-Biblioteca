@@ -48,8 +48,20 @@ public class PlantillaCorreo {
             case RESERVA_VENCIDA -> new Correo(
                     "Tu reserva " + e.resNumero() + " venció",
                     hola + "no recogiste " + titulo + " a tiempo; el ejemplar fue liberado.");
+            case CODIGO_VERIFICACION -> new Correo(
+                    "Tu código para activar la cuenta de la Biblioteca UNU: " + e.codigo(),
+                    hola + "tu código de verificación es " + e.codigo() + ". Ingrésalo en el portal para activar tu "
+                            + "cuenta; vence en " + minutos(e) + " minutos. Si no fuiste tú, ignora este correo.");
+            case CODIGO_RECUPERACION -> new Correo(
+                    "Código para restablecer tu contraseña",
+                    hola + "tu código para restablecer la contraseña es " + e.codigo() + ". Vence en " + minutos(e)
+                            + " minutos. Si no lo pediste, ignora este correo: tu contraseña no cambia.");
         };
         return new Correo(recortar(correo.asunto(), MAX_ASUNTO), recortar(correo.mensaje(), MAX_MENSAJE));
+    }
+
+    private static int minutos(EventoRecibido e) {
+        return e.minutosVigencia() == null ? 15 : e.minutosVigencia();
     }
 
     private static int dias(EventoRecibido e) {

@@ -40,8 +40,9 @@ public class RabbitConfig {
     }
 
     // Los 6 tipos de evento de ms-prestamos (prestamo.registrado, prestamo.por-vencer, devolucion.registrada,
-    // sancion.generada, reserva.registrada, reserva.vencida)
-    public static final List<String> CLAVES = List.of("prestamo.*", "devolucion.*", "sancion.*", "reserva.*");
+    // sancion.generada, reserva.registrada, reserva.vencida) y los 2 de ms-usuarios (cuenta.codigo-verificacion,
+    // cuenta.codigo-recuperacion)
+    public static final List<String> CLAVES = List.of("prestamo.*", "devolucion.*", "sancion.*", "reserva.*", "cuenta.*");
 
     @Bean
     public Declarables notificacionesBindings(Queue notificacionesQueue, TopicExchange eventosExchange) {

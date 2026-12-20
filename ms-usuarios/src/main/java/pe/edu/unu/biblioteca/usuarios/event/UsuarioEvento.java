@@ -20,7 +20,7 @@ public record UsuarioEvento(
         String correo,
         String tipoUsuario,          // ALUMNO | DOCENTE | BIBLIOTECARIO
         Boolean activo
-) {
+) implements EventoSaliente {
     public enum Tipo {
         USUARIO_REGISTRADO("usuario.registrado"),
         USUARIO_ACTUALIZADO("usuario.actualizado"),
@@ -39,6 +39,7 @@ public record UsuarioEvento(
                 u.getTipo().name(), u.getEstado());
     }
 
+    @Override
     public String routingKey() {
         return Tipo.valueOf(tipo).routingKey();
     }
