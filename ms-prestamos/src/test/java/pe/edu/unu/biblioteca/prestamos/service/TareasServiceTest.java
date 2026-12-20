@@ -9,7 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
@@ -18,7 +18,7 @@ import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.event.TipoEvento;
 import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -42,19 +42,19 @@ class TareasServiceTest {
     @Mock ReservaRepository reservaRepository;
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
-    @Mock UsuarioGateway usuarioGateway;
+    @Mock LectorService lectores;
     @Mock LibroGateway libroGateway;
     @Mock ApplicationEventPublisher eventos;
 
     TareasService service;
 
-    final UsuarioDto docente = new UsuarioDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
+    final LectorDto docente = new LectorDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
     final LibroDto libro = new LibroDto(6, "9780321125217", "Domain-Driven Design", "Evans", "EST-03-B", 2, 0, true);
 
     @BeforeEach
     void setUp() {
         service = new TareasService(reservaRepository, prestamoRepository, sancionRepository,
-                usuarioGateway, libroGateway, eventos, clock);
+                lectores, libroGateway, eventos, clock);
     }
 
     private Reserva reserva(EstadoReserva estado) {
@@ -93,7 +93,7 @@ class TareasServiceTest {
     void cp22_vencerReservaMarcaVencidaReponeStockYPublica() {
         Reserva r = reserva(EstadoReserva.PENDIENTE);
         when(reservaRepository.findById(2)).thenReturn(Optional.of(r));
-        when(usuarioGateway.obtenerPorId(3)).thenReturn(docente);
+        when(lectores.obtenerPorId(3)).thenReturn(docente);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
 
         service.vencerReserva(2);
@@ -116,14 +116,14 @@ class TareasServiceTest {
         service.vencerReserva(2);
 
         verify(reservaRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(libroGateway, usuarioGateway, eventos);
+        verifyNoInteractions(libroGateway, lectores, eventos);
     }
 
     @Test
     void siMsLibrosFallaAlReponerSeLanzaYNoSePublica() {
         Reserva r = reserva(EstadoReserva.PENDIENTE);
         when(reservaRepository.findById(2)).thenReturn(Optional.of(r));
-        when(usuarioGateway.obtenerPorId(3)).thenReturn(docente);
+        when(lectores.obtenerPorId(3)).thenReturn(docente);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
         doThrow(new ServicioNoDisponibleException("caído")).when(libroGateway).reponerStock(6);
 
@@ -143,7 +143,7 @@ class TareasServiceTest {
     @Test
     void recordarVencimientoPublicaPrestamoPorVencer() {   // RF11
         when(prestamoRepository.findById(8)).thenReturn(Optional.of(prestamo()));
-        when(usuarioGateway.obtenerPorId(3)).thenReturn(docente);
+        when(lectores.obtenerPorId(3)).thenReturn(docente);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
 
         service.recordarVencimiento(8);
@@ -163,7 +163,7 @@ class TareasServiceTest {
 
         service.recordarVencimiento(8);
 
-        verifyNoInteractions(eventos, usuarioGateway, libroGateway);
+        verifyNoInteractions(eventos, lectores, libroGateway);
     }
 
     @Test

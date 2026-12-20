@@ -24,6 +24,20 @@ USE bd_prestamos;
 SET @hoy   = CURDATE();
 SET @ahora = NOW();
 
+-- ---------------- Copia local de los usuarios ----------------
+-- Mismos datos que bd-usuarios/02_datos_prueba.sql (en producción la llenan los eventos usuario.*).
+-- Fecha antigua a propósito: cualquier evento o token real la reemplaza.
+INSERT INTO Lector (UsuCodigo, LecCodigoUniversitario, LecDni, LecNombres, LecApellidos, LecCorreo,
+                    LecTipo, LecActivo, LecActualizadoEn) VALUES
+(1, '2010000001', '70000001', 'Rosa',   'Vela',  'rosa.vela@gmail.com',     'BIBLIOTECARIO', 1, '2026-01-01 00:00:00'),
+(2, '2021000002', '70000002', 'Ana',    'Ríos',  'ana.rios@gmail.com',      'ALUMNO',        1, '2026-01-01 00:00:00'),
+(3, '2020000003', '70000003', 'Luis',   'Paz',   'luis.paz@gmail.com',      'DOCENTE',       1, '2026-01-01 00:00:00'),
+(4, '2021000004', '70000004', 'Carlos', 'Soto',  'carlos.soto@gmail.com',   'ALUMNO',        1, '2026-01-01 00:00:00'),
+(5, '2021000005', '70000005', 'María',  'León',  'maria.leon@gmail.com',    'ALUMNO',        1, '2026-01-01 00:00:00'),
+(6, '2021000006', '70000006', 'Jorge',  'Ruiz',  'jorge.ruiz@gmail.com',    'ALUMNO',        1, '2026-01-01 00:00:00'),
+(7, '2020000007', '70000007', 'Elena',  'Cruz',  'elena.cruz@unu.edu.pe',   'DOCENTE',       1, '2026-01-01 00:00:00'),
+(8, '2021000008', '70000008', 'Pedro',  'Gómez', 'pedro.gomez@hotmail.com', 'ALUMNO',        0, '2026-01-01 00:00:00');
+
 -- ---------------- Préstamos ----------------
 INSERT INTO Prestamo (PreCodigo, UsuCodigo, LibCodigo, UsuCodigoBibliotecario,
                       PreFechaPrestamo, PreFechaVencimiento, PreFechaDevolucion,

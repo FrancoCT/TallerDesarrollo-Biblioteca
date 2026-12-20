@@ -8,7 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.ReservaDetalleResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.ReservaResponse;
@@ -22,7 +22,7 @@ import pe.edu.unu.biblioteca.prestamos.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -45,19 +45,19 @@ class ReservaServiceTest {
     @Mock ReservaRepository reservaRepository;
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
-    @Mock UsuarioGateway usuarioGateway;
+    @Mock LectorService lectores;
     @Mock LibroGateway libroGateway;
     @Mock ApplicationEventPublisher eventos;
 
     ReservaService service;
 
-    final UsuarioDto alumno = new UsuarioDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
+    final LectorDto alumno = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
     final LibroDto libro = new LibroDto(6, "9780132350884", "Clean Code", "Martin", "EST-02-A", 3, 2, true);
 
     @BeforeEach
     void setUp() {
         ValidadorLector validador = new ValidadorLector(prestamoRepository, sancionRepository, reservaRepository, clock);
-        service = new ReservaService(reservaRepository, prestamoRepository, usuarioGateway, libroGateway,
+        service = new ReservaService(reservaRepository, prestamoRepository, lectores, libroGateway,
                 validador, eventos, clock);
     }
 
@@ -77,7 +77,7 @@ class ReservaServiceTest {
 
     @Test
     void cp18_reservaValidaQuedaPendiente48Horas() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn("9780132350884")).thenReturn(libro);
         when(reservaRepository.maxCodigo()).thenReturn(122);
         when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(inv -> {
@@ -100,7 +100,7 @@ class ReservaServiceTest {
 
     @Test
     void cp19_reservaSinStock() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenReturn(
                 new LibroDto(6, "9780132350884", "Clean Code", "Martin", "EST-02-A", 3, 0, true));
 
@@ -111,7 +111,7 @@ class ReservaServiceTest {
 
     @Test
     void cp19_otraOperacionTomoElUltimoEjemplarAlReservar() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenReturn(
                 new LibroDto(6, "9780132350884", "Clean Code", "Martin", "EST-02-A", 3, 1, true));
         doThrow(new ReglaNegocioException("RN03", "Libro no disponible: otra operación tomó el último ejemplar"))
@@ -125,7 +125,7 @@ class ReservaServiceTest {
 
     @Test
     void rn06_noPuedeReservarUnLibroQueYaTieneEnPrestamo() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenReturn(libro);
         when(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstado(2, 6, EstadoPrestamo.ACTIVO)).thenReturn(true);
 
@@ -135,7 +135,7 @@ class ReservaServiceTest {
 
     @Test
     void rn06_noPuedeTenerDosReservasPendientesDelMismoLibro() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenReturn(libro);
         when(reservaRepository.existsByUsuCodigoAndLibCodigoAndEstado(2, 6, EstadoReserva.PENDIENTE)).thenReturn(true);
 
@@ -145,7 +145,7 @@ class ReservaServiceTest {
 
     @Test
     void siFallaElGuardadoDeLaReservaSeReponeElStock() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenReturn(libro);
         when(reservaRepository.maxCodigo()).thenReturn(0);
         when(reservaRepository.saveAndFlush(any(Reserva.class)))
@@ -193,7 +193,7 @@ class ReservaServiceTest {
     @Test
     void buscarReservaMuestraDatosDelLector() {
         when(reservaRepository.findByNumero("R-000001")).thenReturn(Optional.of(reservaPendiente(AHORA.minusHours(2))));
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
 
         ReservaDetalleResponse d = service.buscarPorNumero("R-000001");
@@ -215,7 +215,7 @@ class ReservaServiceTest {
     void cp21_entregaConDniCorrectoCreaPrestamoSinDescontarStock() {
         Reserva r = reservaPendiente(AHORA.minusHours(5));
         when(reservaRepository.findById(1)).thenReturn(Optional.of(r));
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
         when(prestamoRepository.saveAndFlush(any(Prestamo.class))).thenAnswer(inv -> {
             Prestamo p = inv.getArgument(0);
@@ -237,7 +237,7 @@ class ReservaServiceTest {
     @Test
     void entregaConCodigoUniversitarioTambienEsValida() {
         when(reservaRepository.findById(1)).thenReturn(Optional.of(reservaPendiente(AHORA.minusHours(5))));
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
         when(prestamoRepository.saveAndFlush(any(Prestamo.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -250,7 +250,7 @@ class ReservaServiceTest {
     void cp20_documentoQueNoCoincideNoEntrega() {
         Reserva r = reservaPendiente(AHORA.minusHours(5));
         when(reservaRepository.findById(1)).thenReturn(Optional.of(r));
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
 
         assertThatThrownBy(() -> service.registrarEntrega(1, "12345678", 1))
                 .isInstanceOf(ReglaNegocioException.class)

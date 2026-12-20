@@ -4,8 +4,10 @@ import org.springframework.amqp.core.*;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// Topología de eventos (RF11, RNF09): COPIA EXACTA de ms-prestamos, que es quien la define.
-// Si un argumento difiere, RabbitMQ rechaza la declaración con PRECONDITION_FAILED.
+import java.util.List;
+
+// Topología de eventos (RF11, RNF09). ms-notificaciones es el DUEÑO de su cola: ningún otro servicio la declara.
+// Solo se enlaza a los eventos que convierte en correo (no recibe, por ejemplo, los usuario.* de ms-usuarios).
 @Configuration
 public class RabbitConfig {
 
@@ -37,10 +39,15 @@ public class RabbitConfig {
         return QueueBuilder.durable(COLA_MUERTOS).build();
     }
 
-    // "#": la cola recibe los 6 tipos de evento
+    // Los 6 tipos de evento de ms-prestamos (prestamo.registrado, prestamo.por-vencer, devolucion.registrada,
+    // sancion.generada, reserva.registrada, reserva.vencida)
+    public static final List<String> CLAVES = List.of("prestamo.*", "devolucion.*", "sancion.*", "reserva.*");
+
     @Bean
-    public Binding notificacionesBinding(Queue notificacionesQueue, TopicExchange eventosExchange) {
-        return BindingBuilder.bind(notificacionesQueue).to(eventosExchange).with("#");
+    public Declarables notificacionesBindings(Queue notificacionesQueue, TopicExchange eventosExchange) {
+        return new Declarables(CLAVES.stream()
+                .map(clave -> BindingBuilder.bind(notificacionesQueue).to(eventosExchange).with(clave))
+                .toList());
     }
 
     @Bean

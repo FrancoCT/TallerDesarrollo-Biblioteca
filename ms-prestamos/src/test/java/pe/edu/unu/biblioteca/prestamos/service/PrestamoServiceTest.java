@@ -9,7 +9,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
@@ -21,7 +21,7 @@ import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -45,14 +45,14 @@ class PrestamoServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock ReservaRepository reservaRepository;
-    @Mock UsuarioGateway usuarioGateway;
+    @Mock LectorService lectores;
     @Mock LibroGateway libroGateway;
     @Mock ApplicationEventPublisher eventos;
 
     PrestamoService service;
 
-    final UsuarioDto alumno = new UsuarioDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
-    final UsuarioDto docente = new UsuarioDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
+    final LectorDto alumno = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
+    final LectorDto docente = new LectorDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
 
     static LibroDto libro(int stockDisponible) {
         return new LibroDto(1, "9786071503147", "Ingeniería del software", "Pressman", "EST-04-B", 3, stockDisponible, true);
@@ -61,12 +61,12 @@ class PrestamoServiceTest {
     @BeforeEach
     void setUp() {
         ValidadorLector validador = new ValidadorLector(prestamoRepository, sancionRepository, reservaRepository, clock);
-        service = new PrestamoService(prestamoRepository, sancionRepository, usuarioGateway, libroGateway,
+        service = new PrestamoService(prestamoRepository, sancionRepository, lectores, libroGateway,
                 validador, eventos, clock);
     }
 
-    private void prepararConsulta(UsuarioDto lector, LibroDto libro) {
-        when(usuarioGateway.obtenerPorCodigo(lector.codigoUniversitario())).thenReturn(lector);
+    private void prepararConsulta(LectorDto lector, LibroDto libro) {
+        when(lectores.obtenerPorCodigo(lector.codigoUniversitario())).thenReturn(lector);
         when(libroGateway.obtenerPorIsbn(libro.isbn())).thenReturn(libro);
     }
 
@@ -200,7 +200,7 @@ class PrestamoServiceTest {
 
     @Test
     void lectorDesactivadoRN05() {
-        UsuarioDto inactivo = new UsuarioDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", false);
+        LectorDto inactivo = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", false);
         prepararConsulta(inactivo, libro(3));
 
         assertThatThrownBy(() -> service.registrarPrestamo("2021000002", "9786071503147", 1))
@@ -209,7 +209,7 @@ class PrestamoServiceTest {
 
     @Test
     void bibliotecarioNoPuedeRecibirPrestamos() {
-        UsuarioDto biblio = new UsuarioDto(1, "2010000001", "70000001", "Rosa", "Vela", "rosa@gmail.com", "BIBLIOTECARIO", true);
+        LectorDto biblio = new LectorDto(1, "2010000001", "70000001", "Rosa", "Vela", "rosa@gmail.com", "BIBLIOTECARIO", true);
         prepararConsulta(biblio, libro(3));
 
         assertThatThrownBy(() -> service.registrarPrestamo("2010000001", "9786071503147", 1))
@@ -227,7 +227,7 @@ class PrestamoServiceTest {
 
     @Test
     void cp12_msLibrosCaidoNoRegistraNada() {   // RNF07
-        when(usuarioGateway.obtenerPorCodigo("2021000002")).thenReturn(alumno);
+        when(lectores.obtenerPorCodigo("2021000002")).thenReturn(alumno);
         when(libroGateway.obtenerPorIsbn(any())).thenThrow(new ServicioNoDisponibleException("caído"));
 
         assertThatThrownBy(() -> service.registrarPrestamo("2021000002", "9786071503147", 1))
@@ -263,7 +263,7 @@ class PrestamoServiceTest {
 
     private void prepararDevolucion(Prestamo p) {
         when(prestamoRepository.findById(50)).thenReturn(Optional.of(p));
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
     }
 

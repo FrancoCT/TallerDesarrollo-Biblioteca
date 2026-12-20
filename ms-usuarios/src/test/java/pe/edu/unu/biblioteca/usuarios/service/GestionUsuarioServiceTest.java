@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import pe.edu.unu.biblioteca.usuarios.client.dto.PendientesDto;
@@ -15,6 +16,7 @@ import pe.edu.unu.biblioteca.usuarios.dto.UsuarioRequest;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioResponse;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
+import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
@@ -45,13 +47,14 @@ class GestionUsuarioServiceTest {
 
     @Mock UsuarioRepository usuarioRepository;
     @Mock PrestamosGateway prestamosGateway;
+    @Mock ApplicationEventPublisher eventos;
 
     final GeneradorPassword generadorPassword = new GeneradorPassword();
     GestionUsuarioService service;
 
     @BeforeEach
     void setUp() {
-        service = new GestionUsuarioService(usuarioRepository, ENCODER, generadorPassword, prestamosGateway, RELOJ);
+        service = new GestionUsuarioService(usuarioRepository, ENCODER, generadorPassword, prestamosGateway, eventos, RELOJ);
     }
 
     private UsuarioRequest request(String nombres, String correo) {
@@ -105,6 +108,21 @@ class GestionUsuarioServiceTest {
         assertThat(u.getIntentosFallidos()).isZero();
         assertThat(r.usuario().usuCodigo()).isEqualTo(9);
         assertThat(r.usuario().estado()).isTrue();
+
+        // Rediseño: el registro se avisa por evento (ms-prestamos guarda su copia del lector)
+        UsuarioEvento e = eventoPublicado();
+        assertThat(e.tipo()).isEqualTo("USUARIO_REGISTRADO");
+        assertThat(e.routingKey()).isEqualTo("usuario.registrado");
+        assertThat(e.usuCodigo()).isEqualTo(9);
+        assertThat(e.correo()).isEqualTo("ana@gmail.com");
+        assertThat(e.activo()).isTrue();
+        assertThat(e.fecha()).isEqualTo(AHORA);
+    }
+
+    private UsuarioEvento eventoPublicado() {
+        ArgumentCaptor<UsuarioEvento> c = ArgumentCaptor.forClass(UsuarioEvento.class);
+        verify(eventos).publishEvent(c.capture());
+        return c.getValue();
     }
 
     @Test
@@ -229,6 +247,9 @@ class GestionUsuarioServiceTest {
         verify(usuarioRepository, never()).existsByDni(anyString());
         assertThat(r.nombres()).isEqualTo("Jorge Luis");
         assertThat(r.correo()).isEqualTo("jorge.ruiz@gmail.com");
+        UsuarioEvento e = eventoPublicado();
+        assertThat(e.tipo()).isEqualTo("USUARIO_ACTUALIZADO");
+        assertThat(e.correo()).isEqualTo("jorge.ruiz@gmail.com");
     }
 
     @Test
@@ -296,6 +317,9 @@ class GestionUsuarioServiceTest {
 
         assertThat(r.estado()).isFalse();
         assertThat(u.getEstado()).isFalse();
+        UsuarioEvento e = eventoPublicado();
+        assertThat(e.tipo()).isEqualTo("USUARIO_DESACTIVADO");
+        assertThat(e.activo()).isFalse();
     }
 
     @Test
@@ -309,6 +333,7 @@ class GestionUsuarioServiceTest {
 
         assertThat(u.getEstado()).isTrue();
         verify(usuarioRepository, never()).save(any());
+        verifyNoInteractions(eventos);   // si no se guardó, no se avisa
     }
 
     @Test
@@ -322,6 +347,7 @@ class GestionUsuarioServiceTest {
 
         assertThat(r.estado()).isTrue();
         verifyNoInteractions(prestamosGateway);
+        assertThat(eventoPublicado().tipo()).isEqualTo("USUARIO_ACTUALIZADO");
     }
 
     // P4: con dos bibliotecarios activos, desactivar al otro está permitido (y no consulta a ms-prestamos)

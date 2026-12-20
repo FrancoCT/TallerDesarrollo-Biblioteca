@@ -5,14 +5,14 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -31,7 +31,7 @@ public class TareasService {
     private final ReservaRepository reservaRepository;
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
-    private final UsuarioGateway usuarioGateway;
+    private final LectorService lectores;   // copia local: no llama a ms-usuarios
     private final LibroGateway libroGateway;
     private final ApplicationEventPublisher eventos;
     private final Clock clock;
@@ -51,7 +51,7 @@ public class TareasService {
         if (reserva == null || reserva.getEstado() != EstadoReserva.PENDIENTE) {
             return;   // ya fue entregada, cancelada o vencida por otra ejecución
         }
-        UsuarioDto lector = usuarioGateway.obtenerPorId(reserva.getUsuCodigo());
+        LectorDto lector = lectores.obtenerPorId(reserva.getUsuCodigo());
         LibroDto libro = libroGateway.obtenerPorId(reserva.getLibCodigo());
 
         reserva.setEstado(EstadoReserva.VENCIDA);
@@ -77,7 +77,7 @@ public class TareasService {
         if (prestamo == null || prestamo.getEstado() != EstadoPrestamo.ACTIVO) {
             return;
         }
-        UsuarioDto lector = usuarioGateway.obtenerPorId(prestamo.getUsuCodigo());
+        LectorDto lector = lectores.obtenerPorId(prestamo.getUsuCodigo());
         LibroDto libro = libroGateway.obtenerPorId(prestamo.getLibCodigo());
         eventos.publishEvent(EventoNotificacion.prestamoPorVencer(prestamo, lector, libro.titulo(), ahora()));
     }

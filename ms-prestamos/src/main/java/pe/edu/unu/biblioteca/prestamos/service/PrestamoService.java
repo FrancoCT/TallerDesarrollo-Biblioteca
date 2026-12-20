@@ -7,7 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
@@ -16,7 +16,7 @@ import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -32,7 +32,7 @@ public class PrestamoService {
 
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
-    private final UsuarioGateway usuarioGateway;
+    private final LectorService lectores;   // copia local: no llama a ms-usuarios
     private final LibroGateway libroGateway;
     private final ValidadorLector validador;
     private final ApplicationEventPublisher eventos;
@@ -41,7 +41,7 @@ public class PrestamoService {
     // CU-06: préstamo directo en mostrador (RN01–RN06)
     @Transactional
     public PrestamoResponse registrarPrestamo(String codigoUniversitario, String isbn, Integer usuCodigoBibliotecario) {
-        UsuarioDto lector = usuarioGateway.obtenerPorCodigo(codigoUniversitario);   // 404 / 503
+        LectorDto lector = lectores.obtenerPorCodigo(codigoUniversitario);   // 404 (copia local)
         LibroDto libro = libroGateway.obtenerPorIsbn(isbn);                          // 404 / 503
 
         validador.validarHabilitado(lector);                                         // RN04, RN05
@@ -78,7 +78,7 @@ public class PrestamoService {
             throw new ReglaNegocioException("PRESTAMO_YA_DEVUELTO", "El préstamo " + preCodigo + " ya fue devuelto");
         }
 
-        UsuarioDto lector = usuarioGateway.obtenerPorId(prestamo.getUsuCodigo());   // 503 si no responde (RNF07)
+        LectorDto lector = lectores.obtenerPorId(prestamo.getUsuCodigo());   // copia local
         LibroDto libro = libroGateway.obtenerPorId(prestamo.getLibCodigo());
 
         LocalDateTime ahora = ahora();

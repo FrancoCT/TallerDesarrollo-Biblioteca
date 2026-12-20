@@ -3,7 +3,7 @@ package pe.edu.unu.biblioteca.prestamos.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
@@ -28,7 +28,7 @@ public class ValidadorLector {
     private final Clock clock;
 
     // RN05 + RN04: es lector, está activo, sin sanción vigente y sin préstamos vencidos
-    public void validarHabilitado(UsuarioDto lector) {
+    public void validarHabilitado(LectorDto lector) {
         if (!lector.esLector()) {
             throw new ReglaNegocioException("LECTOR_INVALIDO", "El usuario no es un lector (alumno o docente)");
         }
@@ -49,7 +49,7 @@ public class ValidadorLector {
     }
 
     // RN01: préstamos activos + reservas pendientes < límite
-    public void validarLimite(UsuarioDto lector) {
+    public void validarLimite(LectorDto lector) {
         int limite = ReglasPrestamo.limitePrestamos(lector);
         long ocupados = prestamoRepository.countByUsuCodigoAndEstado(lector.usuCodigo(), EstadoPrestamo.ACTIVO)
                 + reservaRepository.countByUsuCodigoAndEstado(lector.usuCodigo(), EstadoReserva.PENDIENTE);

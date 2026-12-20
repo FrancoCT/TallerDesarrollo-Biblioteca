@@ -1,6 +1,7 @@
 package pe.edu.unu.biblioteca.usuarios.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import pe.edu.unu.biblioteca.usuarios.dto.UsuarioRequest;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioResponse;
 import pe.edu.unu.biblioteca.usuarios.entity.TipoUsuario;
 import pe.edu.unu.biblioteca.usuarios.entity.Usuario;
+import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
@@ -20,6 +22,7 @@ import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -34,6 +37,7 @@ public class GestionUsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final GeneradorPassword generadorPassword;
     private final PrestamosGateway prestamosGateway;
+    private final ApplicationEventPublisher eventos;
     private final Clock clock;
 
     // CU-05: listar / buscar
@@ -68,6 +72,7 @@ public class GestionUsuarioService {
         } catch (DataIntegrityViolationException e) {   // respaldo: registro simultáneo o CHECK de la BD
             throw new ReglaNegocioException("DATO_DUPLICADO", NO_SE_PUDO_GUARDAR);
         }
+        publicar(UsuarioEvento.Tipo.USUARIO_REGISTRADO, u);
         return new UsuarioCreadoResponse(UsuarioResponse.de(u), passwordInicial);
     }
 
@@ -99,10 +104,12 @@ public class GestionUsuarioService {
         }
         copiarDatos(req, datos, u);
         try {
-            return UsuarioResponse.de(usuarioRepository.saveAndFlush(u));
+            u = usuarioRepository.saveAndFlush(u);
         } catch (DataIntegrityViolationException e) {
             throw new ReglaNegocioException("DATO_DUPLICADO", NO_SE_PUDO_GUARDAR);
         }
+        publicar(UsuarioEvento.Tipo.USUARIO_ACTUALIZADO, u);
+        return UsuarioResponse.de(u);
     }
 
     // CU-05: activar / desactivar con RN08
@@ -120,7 +127,9 @@ public class GestionUsuarioService {
             }
         }
         u.setEstado(activo);
-        return UsuarioResponse.de(usuarioRepository.save(u));
+        u = usuarioRepository.save(u);
+        publicar(activo ? UsuarioEvento.Tipo.USUARIO_ACTUALIZADO : UsuarioEvento.Tipo.USUARIO_DESACTIVADO, u);
+        return UsuarioResponse.de(u);
     }
 
     // P4: contraseña temporal para un usuario que la olvidó o quedó bloqueado. Solo se guarda su hash BCrypt.
@@ -163,6 +172,11 @@ public class GestionUsuarioService {
         if (!quedaOtro) {
             throw new ReglaNegocioException("ULTIMO_BIBLIOTECARIO", ULTIMO_BIBLIOTECARIO);
         }
+    }
+
+    // Se envía a RabbitMQ solo si la transacción hace commit (PublicadorUsuarios, AFTER_COMMIT)
+    private void publicar(UsuarioEvento.Tipo tipo, Usuario u) {
+        eventos.publishEvent(UsuarioEvento.de(tipo, u, LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS)));
     }
 
     private Usuario buscar(Integer id) {

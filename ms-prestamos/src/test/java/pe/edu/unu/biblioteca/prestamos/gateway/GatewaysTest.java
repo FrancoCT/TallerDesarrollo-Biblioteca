@@ -10,10 +10,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.edu.unu.biblioteca.prestamos.client.LibroClient;
-import pe.edu.unu.biblioteca.prestamos.client.UsuarioClient;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.client.dto.StockRequest;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
 import pe.edu.unu.biblioteca.prestamos.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
@@ -29,11 +27,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
+// Solo queda el gateway de ms-libros: los datos del lector ahora salen de la copia local (LectorServiceTest)
 class GatewaysTest {
 
-    @Mock UsuarioClient usuarioClient;
     @Mock LibroClient libroClient;
-    @InjectMocks UsuarioGateway usuarioGateway;
     @InjectMocks LibroGateway libroGateway;
 
     // Construye una FeignException real con el código HTTP indicado
@@ -41,29 +38,6 @@ class GatewaysTest {
         Request request = Request.create(Request.HttpMethod.GET, "/test", Map.of(), null, StandardCharsets.UTF_8, null);
         Response response = Response.builder().status(status).reason("test").request(request).headers(Map.of()).build();
         return FeignException.errorStatus("test", response);
-    }
-
-    @Test
-    void usuarioExistenteSeDevuelve() {
-        UsuarioDto dto = new UsuarioDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
-        when(usuarioClient.obtenerPorCodigo("2021000002")).thenReturn(dto);
-        assertThat(usuarioGateway.obtenerPorCodigo("2021000002").esLector()).isTrue();
-    }
-
-    @Test
-    void usuarioInexistenteDa404() {
-        when(usuarioClient.obtenerPorCodigo("9999999999")).thenThrow(feignError(404));
-        assertThatThrownBy(() -> usuarioGateway.obtenerPorCodigo("9999999999"))
-                .isInstanceOf(RecursoNoEncontradoException.class)
-                .hasMessageContaining("9999999999");
-    }
-
-    @Test
-    void msUsuariosCaidoDa503() {   // RNF07
-        when(usuarioClient.obtenerPorCodigo(any())).thenThrow(mock(RetryableException.class));
-        assertThatThrownBy(() -> usuarioGateway.obtenerPorCodigo("2021000002"))
-                .isInstanceOf(ServicioNoDisponibleException.class)
-                .hasMessageContaining("Servicio no disponible, intente nuevamente");   // CU-06
     }
 
     @Test
@@ -91,13 +65,6 @@ class GatewaysTest {
     }
 
     @Test
-    void usuarioPorIdSeDevuelve() {   // CU-12: datos del lector desde Reserva.UsuCodigo
-        UsuarioDto dto = new UsuarioDto(7, "2020000007", "70000007", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
-        when(usuarioClient.obtenerPorId(7)).thenReturn(dto);
-        assertThat(usuarioGateway.obtenerPorId(7).dni()).isEqualTo("70000007");
-    }
-
-    @Test
     void libroPorIdInexistenteDa404() {
         when(libroClient.obtenerPorId(99)).thenThrow(feignError(404));
         assertThatThrownBy(() -> libroGateway.obtenerPorId(99))
@@ -109,14 +76,6 @@ class GatewaysTest {
     void reponerEnviaOperacionReponer() {
         libroGateway.reponerStock(1);
         verify(libroClient).actualizarStock(1, StockRequest.reponer());
-    }
-
-    @Test
-    void msUsuariosConError403DaAccesoDenegado() {   // Fase 8: rechazo de seguridad, no 503
-        when(usuarioClient.obtenerPorId(2)).thenThrow(feignError(403));
-        assertThatThrownBy(() -> usuarioGateway.obtenerPorId(2))
-                .isInstanceOf(AccesoDenegadoException.class)
-                .extracting("codigo").isEqualTo("ACCESO_DENEGADO_SERVICIO");
     }
 
     @Test

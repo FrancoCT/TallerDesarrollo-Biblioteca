@@ -1,6 +1,5 @@
 package pe.edu.unu.biblioteca.prestamos.dto;
 
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 
 import java.time.LocalDate;
@@ -20,7 +19,7 @@ public record PrestamoResponse(
         String estado,
         LocalDate habilitadoDesde   // solo si se generó sanción (RN07)
 ) {
-    public static PrestamoResponse de(Prestamo p, UsuarioDto lector, String titulo, LocalDate habilitadoDesde) {
+    public static PrestamoResponse de(Prestamo p, LectorDto lector, String titulo, LocalDate habilitadoDesde) {
         return new PrestamoResponse(p.getCodigo(), p.getUsuCodigo(), lector.nombres() + " " + lector.apellidos(),
                 p.getLibCodigo(), titulo, p.getFechaPrestamo(), p.getFechaVencimiento(), p.getFechaDevolucion(),
                 p.getDiasRetraso().intValue(), p.getEstado().name(), habilitadoDesde);

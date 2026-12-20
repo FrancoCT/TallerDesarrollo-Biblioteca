@@ -7,7 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.ReservaDetalleResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.ReservaResponse;
@@ -19,7 +19,7 @@ import pe.edu.unu.biblioteca.prestamos.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 
@@ -36,7 +36,7 @@ public class ReservaService {
 
     private final ReservaRepository reservaRepository;
     private final PrestamoRepository prestamoRepository;
-    private final UsuarioGateway usuarioGateway;
+    private final LectorService lectores;   // copia local: no llama a ms-usuarios
     private final LibroGateway libroGateway;
     private final ValidadorLector validador;
     private final ApplicationEventPublisher eventos;
@@ -45,7 +45,7 @@ public class ReservaService {
     // CU-11: el lector reserva en línea (RN01, RN03, RN04, RN05, RN06, RN09)
     @Transactional
     public ReservaResponse reservar(Integer usuCodigoLector, String isbn) {
-        UsuarioDto lector = usuarioGateway.obtenerPorId(usuCodigoLector);
+        LectorDto lector = lectores.obtenerPorId(usuCodigoLector);
         LibroDto libro = libroGateway.obtenerPorIsbn(isbn);
 
         validador.validarHabilitado(lector);
@@ -108,7 +108,7 @@ public class ReservaService {
         Reserva r = reservaRepository.findByNumero(numero)
                 .orElseThrow(() -> new RecursoNoEncontradoException("RESERVA_NO_ENCONTRADA",
                         "No existe la reserva " + numero));
-        UsuarioDto lector = usuarioGateway.obtenerPorId(r.getUsuCodigo());
+        LectorDto lector = lectores.obtenerPorId(r.getUsuCodigo());
         LibroDto libro = libroGateway.obtenerPorId(r.getLibCodigo());
         boolean vigente = r.getEstado() == EstadoReserva.PENDIENTE && !ahora().isAfter(r.getFechaLimite());
         return new ReservaDetalleResponse(r.getCodigo(), r.getNumero(), r.getEstado().name(), r.getFechaLimite(),
@@ -130,7 +130,7 @@ public class ReservaService {
                     + reserva.getFechaLimite().toLocalDate().format(ValidadorLector.FORMATO_FECHA));
         }
 
-        UsuarioDto lector = usuarioGateway.obtenerPorId(reserva.getUsuCodigo());   // 503 si no responde (RNF07)
+        LectorDto lector = lectores.obtenerPorId(reserva.getUsuCodigo());   // copia local
         if (!documentoPresentado.equals(lector.dni()) && !documentoPresentado.equals(lector.codigoUniversitario())) {
             throw new ReglaNegocioException("RN10", "El documento presentado no coincide con el lector de la reserva");
         }

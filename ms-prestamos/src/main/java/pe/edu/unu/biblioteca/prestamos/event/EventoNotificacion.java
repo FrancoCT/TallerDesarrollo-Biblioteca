@@ -1,6 +1,6 @@
 package pe.edu.unu.biblioteca.prestamos.event;
 
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Sancion;
@@ -26,7 +26,7 @@ public record EventoNotificacion(
         LocalDate fechaFinSancion,
         LocalDateTime fechaLimiteReserva
 ) {
-    private static String nombre(UsuarioDto l) {
+    private static String nombre(LectorDto l) {
         return l.nombres() + " " + l.apellidos();
     }
 
@@ -39,33 +39,33 @@ public record EventoNotificacion(
         return UUID.nameUUIDFromBytes(clave.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    public static EventoNotificacion prestamoRegistrado(Prestamo p, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion prestamoRegistrado(Prestamo p, LectorDto l, String titulo, LocalDateTime fecha) {
         return new EventoNotificacion(id(), TipoEvento.PRESTAMO_REGISTRADO, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 p.getCodigo(), null, titulo, p.getFechaVencimiento(), null, null, null);
     }
 
-    public static EventoNotificacion prestamoPorVencer(Prestamo p, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion prestamoPorVencer(Prestamo p, LectorDto l, String titulo, LocalDateTime fecha) {
         String id = idFijo("PRESTAMO_POR_VENCER-" + p.getCodigo() + "-" + p.getFechaVencimiento());
         return new EventoNotificacion(id, TipoEvento.PRESTAMO_POR_VENCER, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 p.getCodigo(), null, titulo, p.getFechaVencimiento(), null, null, null);
     }
 
-    public static EventoNotificacion devolucionRegistrada(Prestamo p, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion devolucionRegistrada(Prestamo p, LectorDto l, String titulo, LocalDateTime fecha) {
         return new EventoNotificacion(id(), TipoEvento.DEVOLUCION_REGISTRADA, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 p.getCodigo(), null, titulo, p.getFechaVencimiento(), p.getDiasRetraso().intValue(), null, null);
     }
 
-    public static EventoNotificacion sancionGenerada(Prestamo p, Sancion s, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion sancionGenerada(Prestamo p, Sancion s, LectorDto l, String titulo, LocalDateTime fecha) {
         return new EventoNotificacion(id(), TipoEvento.SANCION_GENERADA, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 p.getCodigo(), null, titulo, p.getFechaVencimiento(), p.getDiasRetraso().intValue(), s.getFechaFin(), null);
     }
 
-    public static EventoNotificacion reservaRegistrada(Reserva r, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion reservaRegistrada(Reserva r, LectorDto l, String titulo, LocalDateTime fecha) {
         return new EventoNotificacion(id(), TipoEvento.RESERVA_REGISTRADA, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 null, r.getNumero(), titulo, null, null, null, r.getFechaLimite());
     }
 
-    public static EventoNotificacion reservaVencida(Reserva r, UsuarioDto l, String titulo, LocalDateTime fecha) {
+    public static EventoNotificacion reservaVencida(Reserva r, LectorDto l, String titulo, LocalDateTime fecha) {
         String id = idFijo("RESERVA_VENCIDA-" + r.getNumero());
         return new EventoNotificacion(id, TipoEvento.RESERVA_VENCIDA, fecha, l.usuCodigo(), l.correo(), nombre(l),
                 null, r.getNumero(), titulo, null, null, null, r.getFechaLimite());

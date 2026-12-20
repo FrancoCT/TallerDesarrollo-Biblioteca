@@ -35,6 +35,10 @@ public class JwtService {
                 .claim("rol", u.getTipo().name())
                 .claim("codigoUniversitario", u.getCodigoUniversitario())
                 .claim("nombre", u.getNombres() + " " + u.getApellidos())
+                // Datos que ms-prestamos guarda en su copia local del lector (no necesita llamar a ms-usuarios)
+                .claim("nombres", u.getNombres())
+                .claim("apellidos", u.getApellidos())
+                .claim("correo", u.getCorreo())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

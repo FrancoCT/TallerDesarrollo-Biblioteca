@@ -3,11 +3,14 @@
 --  Base de datos: bd_prestamos   |   Motor: MySQL 8.0 (InnoDB)
 --  Responsable: Cardenas Tang Franco Alonso
 --  Tablas: Prestamo, Sancion, Reserva (según el diccionario de datos 2.4)
+--          + Lector (copia local de ms-usuarios)
 --
 --  Notas de diseño:
 --  * Patrón "base de datos por servicio": UsuCodigo, LibCodigo y
---    UsuCodigoBibliotecario son FK LÓGICAS (solo el id). Su existencia
---    la valida ms-prestamos llamando a ms-usuarios / ms-libros (OpenFeign).
+--    UsuCodigoBibliotecario son FK LÓGICAS (solo el id).
+--  * Rediseño: los datos del lector salen de la tabla Lector, una COPIA
+--    LOCAL que llenan los eventos usuario.* de ms-usuarios y el JWT.
+--    ms-prestamos ya no llama a ms-usuarios.
 --  * Las únicas FK físicas son internas: Sancion -> Prestamo y
 --    Reserva -> Prestamo.
 --  * Respeta EXACTAMENTE las mayúsculas de tablas y columnas (Prestamo,
@@ -144,3 +147,25 @@ CREATE UNIQUE INDEX uk_res_pendiente_lector_libro ON Reserva (
 CREATE INDEX idx_res_estado_limite  ON Reserva (ResEstado, ResFechaLimite);
 -- RN01 (las pendientes cuentan en el límite) y "Mis reservas"
 CREATE INDEX idx_res_usuario_estado ON Reserva (UsuCodigo, ResEstado);
+
+-- ---------------------------------------------------------------------
+-- 4. Tabla Lector (copia local de ms-usuarios; mismo DDL que V3__lector.sql)
+-- ---------------------------------------------------------------------
+CREATE TABLE Lector (
+  UsuCodigo              INT           NOT NULL COMMENT 'Mismo id que en ms-usuarios',
+  LecCodigoUniversitario CHAR(10)      NOT NULL,
+  LecDni                 CHAR(8)       NULL     COMMENT 'Llega solo por evento; el JWT no lo trae',
+  LecNombres             VARCHAR(60)   NOT NULL,
+  LecApellidos           VARCHAR(80)   NOT NULL,
+  LecCorreo              VARCHAR(100)  NOT NULL,
+  LecTipo                VARCHAR(15)   NOT NULL COMMENT 'ALUMNO, DOCENTE o BIBLIOTECARIO',
+  LecActivo              TINYINT       NOT NULL DEFAULT 1,
+  LecActualizadoEn       DATETIME      NOT NULL COMMENT 'Fecha del último evento o token aplicado',
+
+  CONSTRAINT pk_lector        PRIMARY KEY (UsuCodigo),
+  CONSTRAINT ck_lec_tipo      CHECK (LecTipo IN ('ALUMNO','DOCENTE','BIBLIOTECARIO')),
+  CONSTRAINT ck_lec_activo    CHECK (LecActivo IN (0, 1)),
+  -- Préstamo en mostrador: el bibliotecario busca al lector por su código universitario
+  INDEX idx_lec_codigo_univ (LecCodigoUniversitario)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = 'Copia local de los usuarios de ms-usuarios';

@@ -1,18 +1,20 @@
 package pe.edu.unu.biblioteca.prestamos.config;
 
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-// Topología de eventos (RF11, RNF09). RabbitAdmin la declara al abrir la primera conexión.
-// ms-notificaciones debe declarar notificaciones.q con EXACTAMENTE estos argumentos (o no declararla).
+// Topología de eventos. Cada servicio declara SOLO lo suyo:
+//  - el exchange biblioteca.eventos (donde ms-prestamos publica prestamo.*, reserva.*, ...)
+//  - su propia cola prestamos.usuarios.q para recibir los eventos usuario.* de ms-usuarios
+// La cola notificaciones.q la declara ms-notificaciones, que es su dueño.
 @Configuration
 public class RabbitConfig {
 
     public static final String DLX = "biblioteca.eventos.dlx";
-    public static final String COLA = "notificaciones.q";
-    public static final String COLA_MUERTOS = "notificaciones.dlq";
 
     @Bean
     public TopicExchange eventosExchange(@Value("${eventos.exchange}") String exchange) {
@@ -25,26 +27,33 @@ public class RabbitConfig {
     }
 
     @Bean
-    public Queue notificacionesQueue() {
-        return QueueBuilder.durable(COLA)
+    public Queue usuariosQueue(@Value("${eventos.cola-usuarios}") String cola) {
+        return QueueBuilder.durable(cola)
                 .withArgument("x-dead-letter-exchange", DLX)
-                .withArgument("x-dead-letter-routing-key", COLA_MUERTOS)
+                .withArgument("x-dead-letter-routing-key", cola + ".dlq")
                 .build();
     }
 
     @Bean
-    public Queue notificacionesDlq() {
-        return QueueBuilder.durable(COLA_MUERTOS).build();
+    public Queue usuariosDlq(@Value("${eventos.cola-usuarios}") String cola) {
+        return QueueBuilder.durable(cola + ".dlq").build();
     }
 
-    // "#": la cola recibe los 6 tipos de evento
+    // usuario.registrado, usuario.actualizado, usuario.desactivado
     @Bean
-    public Binding notificacionesBinding(Queue notificacionesQueue, TopicExchange eventosExchange) {
-        return BindingBuilder.bind(notificacionesQueue).to(eventosExchange).with("#");
+    public Binding usuariosBinding(Queue usuariosQueue, TopicExchange eventosExchange) {
+        return BindingBuilder.bind(usuariosQueue).to(eventosExchange).with("usuario.*");
     }
 
     @Bean
-    public Binding notificacionesDlqBinding(Queue notificacionesDlq, DirectExchange eventosDlx) {
-        return BindingBuilder.bind(notificacionesDlq).to(eventosDlx).with(COLA_MUERTOS);
+    public Binding usuariosDlqBinding(Queue usuariosDlq, DirectExchange eventosDlx) {
+        return BindingBuilder.bind(usuariosDlq).to(eventosDlx).with(usuariosDlq.getName());
+    }
+
+    // Igual que en ms-notificaciones (comprobado en vivo allí): en Spring Boot 4 los reintentos también
+    // repiten AmqpRejectAndDontRequeueException; con esta exclusión un mensaje inválido va directo a la DLQ.
+    @Bean
+    public RabbitListenerRetrySettingsCustomizer noReintentarRechazos() {
+        return ajustes -> ajustes.getExceptionExcludes().add(AmqpRejectAndDontRequeueException.class);
     }
 }

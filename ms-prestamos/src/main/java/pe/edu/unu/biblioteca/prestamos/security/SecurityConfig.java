@@ -14,7 +14,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.lector.SincronizarLectorFiltro;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -33,7 +36,7 @@ public class SecurityConfig {
         return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
-    // Solo para firmar el token de servicio (TokenServicio)
+    // Solo para firmar el token de servicio (TokenServicio) con el que se llama a ms-libros
     @Bean
     public JwtEncoder jwtEncoder(SecretKey jwtClave) {
         return new NimbusJwtEncoder(new ImmutableSecret<>(jwtClave));
@@ -57,7 +60,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthenticationConverter converter,
-                                           RespuestasSeguridad respuestas) throws Exception {
+                                           RespuestasSeguridad respuestas, LectorService lectores) throws Exception {
         http
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -79,6 +82,8 @@ public class SecurityConfig {
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                 .authenticationEntryPoint(respuestas))
+            // Después de validar el token: completa la copia local del lector con los datos del JWT
+            .addFilterAfter(new SincronizarLectorFiltro(lectores), BearerTokenAuthenticationFilter.class)
             .exceptionHandling(e -> e
                 .authenticationEntryPoint(respuestas)
                 .accessDeniedHandler(respuestas));

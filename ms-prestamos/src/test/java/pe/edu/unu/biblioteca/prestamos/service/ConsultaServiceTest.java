@@ -6,7 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LibroMasPrestadoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.PendientesResponse;
@@ -15,7 +15,7 @@ import pe.edu.unu.biblioteca.prestamos.entity.*;
 import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.LibroMasPrestado;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
@@ -39,18 +39,18 @@ class ConsultaServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock ReservaRepository reservaRepository;
-    @Mock UsuarioGateway usuarioGateway;
+    @Mock LectorService lectores;
     @Mock LibroGateway libroGateway;
 
     ConsultaService service;
 
-    final UsuarioDto alumno = new UsuarioDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
+    final LectorDto alumno = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
     final LibroDto libro1 = new LibroDto(1, "9786071503145", "Ingeniería del software", "Pressman", "EST-01-A", 3, 1, true);
 
     @BeforeEach
     void setUp() {
         service = new ConsultaService(prestamoRepository, sancionRepository, reservaRepository,
-                usuarioGateway, libroGateway, clock);
+                lectores, libroGateway, clock);
     }
 
     private Prestamo prestamo(int codigo, int usuCodigo, LocalDate vencimiento, EstadoPrestamo estado) {
@@ -76,7 +76,7 @@ class ConsultaServiceTest {
         s.setFechaInicio(HOY.minusDays(1));
         s.setFechaFin(HOY.plusDays(2));
         s.setMotivo("Retraso");
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(2)).thenReturn(List.of(activo, devuelto));
         when(reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(2)).thenReturn(List.of());
         when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of(s));
@@ -96,7 +96,7 @@ class ConsultaServiceTest {
 
     @Test
     void siMsLibrosNoRespondeLaConsultaSeMuestraSinTitulo() {
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(2))
                 .thenReturn(List.of(prestamo(10, 2, HOY.minusDays(1), EstadoPrestamo.ACTIVO)));
         when(reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(2)).thenReturn(List.of());
@@ -116,7 +116,7 @@ class ConsultaServiceTest {
                 .thenReturn(List.of(prestamo(5, 2, HOY.minusDays(5), EstadoPrestamo.ACTIVO),
                         prestamo(6, 2, HOY.minusDays(1), EstadoPrestamo.ACTIVO)));
         when(libroGateway.obtenerPorId(1)).thenReturn(libro1);
-        when(usuarioGateway.obtenerPorId(2)).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
 
         List<VencidoResponse> r = service.vencidos();
 

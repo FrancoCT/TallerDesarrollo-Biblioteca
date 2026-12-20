@@ -4,13 +4,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.*;
 import pe.edu.unu.biblioteca.prestamos.entity.*;
 import pe.edu.unu.biblioteca.prestamos.exception.ApiException;
 import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
-import pe.edu.unu.biblioteca.prestamos.gateway.UsuarioGateway;
+import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -29,13 +29,13 @@ public class ConsultaService {
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
     private final ReservaRepository reservaRepository;
-    private final UsuarioGateway usuarioGateway;
+    private final LectorService lectores;   // copia local: no llama a ms-usuarios
     private final LibroGateway libroGateway;
     private final Clock clock;
 
     // CU-03: préstamos, reservas, sanciones y resumen del lector
     public MisPrestamosResponse misPrestamos(Integer usuCodigo) {
-        UsuarioDto lector = usuarioGateway.obtenerPorId(usuCodigo);
+        LectorDto lector = lectores.obtenerPorId(usuCodigo);
         LocalDate hoy = LocalDate.now(clock);
 
         List<Prestamo> prestamos = prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(usuCodigo);
@@ -93,10 +93,10 @@ public class ConsultaService {
         List<Prestamo> prestamos = prestamoRepository
                 .findByEstadoAndFechaVencimientoBeforeOrderByFechaVencimientoAsc(EstadoPrestamo.ACTIVO, hoy);
         Map<Integer, String> titulos = titulos(prestamos.stream().map(Prestamo::getLibCodigo).toList());
-        Map<Integer, UsuarioDto> lectores = lectores(prestamos.stream().map(Prestamo::getUsuCodigo).toList());
+        Map<Integer, LectorDto> datos = datosLectores(prestamos.stream().map(Prestamo::getUsuCodigo).toList());
         return prestamos.stream()
                 .map(p -> {
-                    UsuarioDto l = lectores.get(p.getUsuCodigo());
+                    LectorDto l = datos.get(p.getUsuCodigo());
                     return new VencidoResponse(p.getCodigo(), p.getUsuCodigo(),
                             l != null ? l.nombres() + " " + l.apellidos() : null,
                             l != null ? l.correo() : null,
@@ -135,11 +135,11 @@ public class ConsultaService {
         return mapa;
     }
 
-    private Map<Integer, UsuarioDto> lectores(Collection<Integer> usuCodigos) {
-        Map<Integer, UsuarioDto> mapa = new HashMap<>();
+    private Map<Integer, LectorDto> datosLectores(Collection<Integer> usuCodigos) {
+        Map<Integer, LectorDto> mapa = new HashMap<>();
         for (Integer id : new HashSet<>(usuCodigos)) {
             try {
-                mapa.put(id, usuarioGateway.obtenerPorId(id));
+                mapa.put(id, lectores.obtenerPorId(id));
             } catch (ApiException e) {
                 log.warn("No se pudo obtener al usuario {}: {}", id, e.getMessage());
             }

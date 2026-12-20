@@ -1,7 +1,7 @@
-package pe.edu.unu.biblioteca.prestamos.client.dto;
+package pe.edu.unu.biblioteca.prestamos.dto;
 
-// Respuesta de ms-usuarios: GET /api/usuarios/codigo/{codigo}
-public record UsuarioDto(
+// Datos del lector tomados de la copia LOCAL (tabla Lector), no de una llamada a ms-usuarios
+public record LectorDto(
         Integer usuCodigo,
         String codigoUniversitario,
         String dni,

@@ -1,6 +1,6 @@
 package pe.edu.unu.biblioteca.prestamos.service;
 
-import pe.edu.unu.biblioteca.prestamos.client.dto.UsuarioDto;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 
@@ -12,17 +12,17 @@ public final class ReglasPrestamo {
     private ReglasPrestamo() { }
 
     // RN01
-    public static int limitePrestamos(UsuarioDto lector) {
+    public static int limitePrestamos(LectorDto lector) {
         return "DOCENTE".equals(lector.tipo()) ? 5 : 3;
     }
 
     // RN02
-    public static int diasPlazo(UsuarioDto lector) {
+    public static int diasPlazo(LectorDto lector) {
         return "DOCENTE".equals(lector.tipo()) ? 14 : 7;
     }
 
     // Crea un préstamo ACTIVO con su fecha de vencimiento (fecha ya truncada a segundos)
-    public static Prestamo nuevoPrestamo(UsuarioDto lector, Integer libCodigo, Integer usuCodigoBibliotecario,
+    public static Prestamo nuevoPrestamo(LectorDto lector, Integer libCodigo, Integer usuCodigoBibliotecario,
                                          LocalDateTime fecha) {
         Prestamo p = new Prestamo();
         p.setUsuCodigo(lector.usuCodigo());

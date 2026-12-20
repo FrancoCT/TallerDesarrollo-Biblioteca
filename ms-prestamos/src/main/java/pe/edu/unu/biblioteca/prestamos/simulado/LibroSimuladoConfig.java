@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Profile;
 import pe.edu.unu.biblioteca.prestamos.client.LibroClient;
 
 // Con "simulado" o "simulado-libros": reemplaza al cliente Feign real de ms-libros.
-// "simulado-libros" deja el cliente real de ms-usuarios (pruebas con login real).
+// "simulado-libros" se mantiene por compatibilidad (los lectores ya salen de la copia local).
 @Configuration
 @Profile({"simulado", "simulado-libros"})
 public class LibroSimuladoConfig {

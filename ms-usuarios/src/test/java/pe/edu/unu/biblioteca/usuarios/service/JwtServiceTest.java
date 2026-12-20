@@ -44,6 +44,7 @@ class JwtServiceTest {
         u.setCodigoUniversitario("2021000002");
         u.setNombres("Ana");
         u.setApellidos("Ríos");
+        u.setCorreo("ana.rios@gmail.com");
         u.setTipo(TipoUsuario.ALUMNO);
         return u;
     }
@@ -60,6 +61,10 @@ class JwtServiceTest {
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("ms-usuarios");
         assertThat(jwt.getClaimAsString("codigoUniversitario")).isEqualTo("2021000002");
         assertThat(jwt.getClaimAsString("nombre")).isEqualTo("Ana Ríos");
+        // Datos para la copia local del lector en ms-prestamos
+        assertThat(jwt.getClaimAsString("nombres")).isEqualTo("Ana");
+        assertThat(jwt.getClaimAsString("apellidos")).isEqualTo("Ríos");
+        assertThat(jwt.getClaimAsString("correo")).isEqualTo("ana.rios@gmail.com");
         assertThat(jwt.getIssuedAt()).isEqualTo(clock.instant());
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofMinutes(480));
         assertThat(service.segundosDeVigencia()).isEqualTo(28800);
