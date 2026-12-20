@@ -88,7 +88,6 @@ services:
       - "8081:8081"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://db-usuarios:3306/bd_usuarios?serverTimezone=America/Lima
-      CLIENTES_PRESTAMOS_URL: http://ms-prestamos:8083   # RN08 (se elimina en la fase 2)
       # Publica usuario.* ; sin depends_on: si RabbitMQ no está, ms-usuarios arranca y funciona igual
       SPRING_RABBITMQ_HOST: rabbitmq
       JWT_SECRETO: ${JWT_SECRETO:-biblioteca-unu-2026-clave-secreta-compartida-hs256}

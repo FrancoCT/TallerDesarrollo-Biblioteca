@@ -9,7 +9,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import pe.edu.unu.biblioteca.usuarios.client.dto.PendientesDto;
 import pe.edu.unu.biblioteca.usuarios.dto.RestablecerPasswordResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioCreadoResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioRequest;
@@ -20,8 +19,6 @@ import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.usuarios.exception.ServicioNoDisponibleException;
-import pe.edu.unu.biblioteca.usuarios.gateway.PrestamosGateway;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
 
 import java.time.Clock;
@@ -46,7 +43,6 @@ class GestionUsuarioServiceTest {
     static final LocalDateTime AHORA = LocalDateTime.now(RELOJ);
 
     @Mock UsuarioRepository usuarioRepository;
-    @Mock PrestamosGateway prestamosGateway;
     @Mock ApplicationEventPublisher eventos;
 
     final GeneradorPassword generadorPassword = new GeneradorPassword();
@@ -54,7 +50,7 @@ class GestionUsuarioServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new GestionUsuarioService(usuarioRepository, ENCODER, generadorPassword, prestamosGateway, eventos, RELOJ);
+        service = new GestionUsuarioService(usuarioRepository, ENCODER, generadorPassword, eventos, RELOJ);
     }
 
     private UsuarioRequest request(String nombres, String correo) {
@@ -275,42 +271,14 @@ class GestionUsuarioServiceTest {
                 .hasFieldOrPropertyWithValue("codigo", "USUARIO_NO_ENCONTRADO");
     }
 
-    // ---------- Activar / desactivar (RN08) ----------
+    // ---------- Activar / desactivar ----------
+    // Rediseño: ya no existe RN08 aquí. ms-usuarios no pregunta a ms-prestamos; solo avisa por evento.
 
+    // Antes daba 409 (RN08) o 503 si ms-prestamos no respondía; ahora no depende de ningún otro servicio
     @Test
-    void rn08_noDesactivaLectorConPrestamosActivos() {
-        Usuario u = lector(4, TipoUsuario.ALUMNO);
-        when(usuarioRepository.findById(4)).thenReturn(Optional.of(u));
-        when(prestamosGateway.pendientes(4)).thenReturn(new PendientesDto(4, 3, 0));
-
-        assertThatThrownBy(() -> service.cambiarEstado(4, false, 1))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasFieldOrPropertyWithValue("codigo", "RN08")
-                .hasMessageContaining("3 préstamo(s)");
-
-        assertThat(u.getEstado()).isTrue();
-        verify(usuarioRepository, never()).save(any());
-    }
-
-    @Test
-    void rn08_noDesactivaLectorConReservaPendiente() {
-        Usuario u = lector(2, TipoUsuario.ALUMNO);
-        when(usuarioRepository.findById(2)).thenReturn(Optional.of(u));
-        when(prestamosGateway.pendientes(2)).thenReturn(new PendientesDto(2, 0, 1));
-
-        assertThatThrownBy(() -> service.cambiarEstado(2, false, 1))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasFieldOrPropertyWithValue("codigo", "RN08")
-                .hasMessageContaining("1 reserva(s)");
-
-        assertThat(u.getEstado()).isTrue();
-    }
-
-    @Test
-    void desactivaLectorSinPendientes() {
+    void desactivarUnLectorNoDependeDeMsPrestamos() {
         Usuario u = lector(6, TipoUsuario.ALUMNO);
         when(usuarioRepository.findById(6)).thenReturn(Optional.of(u));
-        when(prestamosGateway.pendientes(6)).thenReturn(new PendientesDto(6, 0, 0));
         when(usuarioRepository.save(u)).thenReturn(u);
 
         UsuarioResponse r = service.cambiarEstado(6, false, 1);
@@ -323,21 +291,7 @@ class GestionUsuarioServiceTest {
     }
 
     @Test
-    void msPrestamosCaidoNoDesactivaYDa503() {
-        Usuario u = lector(6, TipoUsuario.ALUMNO);
-        when(usuarioRepository.findById(6)).thenReturn(Optional.of(u));
-        when(prestamosGateway.pendientes(6)).thenThrow(new ServicioNoDisponibleException("ms-prestamos no responde"));
-
-        assertThatThrownBy(() -> service.cambiarEstado(6, false, 1))
-                .isInstanceOf(ServicioNoDisponibleException.class);
-
-        assertThat(u.getEstado()).isTrue();
-        verify(usuarioRepository, never()).save(any());
-        verifyNoInteractions(eventos);   // si no se guardó, no se avisa
-    }
-
-    @Test
-    void activarNoConsultaAMsPrestamos() {
+    void activarPublicaUsuarioActualizado() {
         Usuario u = lector(8, TipoUsuario.ALUMNO);
         u.setEstado(false);
         when(usuarioRepository.findById(8)).thenReturn(Optional.of(u));
@@ -346,11 +300,10 @@ class GestionUsuarioServiceTest {
         UsuarioResponse r = service.cambiarEstado(8, true, 1);
 
         assertThat(r.estado()).isTrue();
-        verifyNoInteractions(prestamosGateway);
         assertThat(eventoPublicado().tipo()).isEqualTo("USUARIO_ACTUALIZADO");
     }
 
-    // P4: con dos bibliotecarios activos, desactivar al otro está permitido (y no consulta a ms-prestamos)
+    // P4: con dos bibliotecarios activos, desactivar al otro está permitido
     @Test
     void conDosBibliotecariosActivosDesactivarAlOtroFunciona() {
         Usuario u = lector(10, TipoUsuario.BIBLIOTECARIO);
@@ -360,7 +313,6 @@ class GestionUsuarioServiceTest {
         when(usuarioRepository.save(u)).thenReturn(u);
 
         assertThat(service.cambiarEstado(10, false, 1).estado()).isFalse();
-        verifyNoInteractions(prestamosGateway);
     }
 
     @Test
@@ -373,7 +325,7 @@ class GestionUsuarioServiceTest {
                 .hasFieldOrPropertyWithValue("codigo", "NO_PUEDE_DESACTIVARSE");
 
         assertThat(u.getEstado()).isTrue();
-        verifyNoInteractions(prestamosGateway);
+        verifyNoInteractions(eventos);
     }
 
     // ---------- P4: bibliotecarios ----------
@@ -417,14 +369,12 @@ class GestionUsuarioServiceTest {
                 TipoUsuario.BIBLIOTECARIO);
 
         assertThat(service.actualizar(1, req, 1).nombres()).isEqualTo("Rosa María");
-        verifyNoInteractions(prestamosGateway);
     }
 
     @Test
     void p4_cambiarDeTipoAOtroBibliotecarioConOtroActivoFunciona() {
         Usuario otro = lector(10, TipoUsuario.BIBLIOTECARIO);
         when(usuarioRepository.findById(10)).thenReturn(Optional.of(otro));
-        when(prestamosGateway.pendientes(10)).thenReturn(new PendientesDto(10, 0, 0));
         when(usuarioRepository.findByTipoAndEstado(TipoUsuario.BIBLIOTECARIO, true))
                 .thenReturn(List.of(lector(1, TipoUsuario.BIBLIOTECARIO), otro));
         guardadoSimulado();
@@ -434,25 +384,6 @@ class GestionUsuarioServiceTest {
         assertThat(service.actualizar(10, req, 1).tipo()).isEqualTo("DOCENTE");
     }
 
-    @Test
-    void p4_bibliotecarioConPendientesNoDejaDeSerlo_RN08() {
-        Usuario otro = lector(10, TipoUsuario.BIBLIOTECARIO);
-        when(usuarioRepository.findById(10)).thenReturn(Optional.of(otro));
-        when(prestamosGateway.pendientes(10)).thenReturn(new PendientesDto(10, 1, 0));
-        UsuarioRequest req = new UsuarioRequest("2021000010", "70000010", "Jorge", "Ruiz", "jorge.ruiz@gmail.com",
-                TipoUsuario.ALUMNO);
-
-        assertThatThrownBy(() -> service.actualizar(10, req, 1))
-                .isInstanceOf(ReglaNegocioException.class)
-                .hasFieldOrPropertyWithValue("codigo", "RN08")
-                .hasMessageContaining("No se puede cambiar el tipo");
-
-        assertThat(otro.getTipo()).isEqualTo(TipoUsuario.BIBLIOTECARIO);
-    }
-
-    // Por la API no se llega aquí en orden (quien actúa es un bibliotecario activo que no puede desactivarse ni
-    // cambiar su tipo); sí con dos bibliotecarios que se desactivan uno al otro a la vez: la consulta con
-    // FOR UPDATE hace que la segunda transacción vea solo al que va a desactivar.
     @Test
     void p4_desactivarAlUltimoBibliotecarioActivoDa409() {
         Usuario ultimo = lector(10, TipoUsuario.BIBLIOTECARIO);
@@ -472,7 +403,6 @@ class GestionUsuarioServiceTest {
     void p4_cambiarElTipoDelUltimoBibliotecarioActivoDa409() {
         Usuario ultimo = lector(10, TipoUsuario.BIBLIOTECARIO);
         when(usuarioRepository.findById(10)).thenReturn(Optional.of(ultimo));
-        when(prestamosGateway.pendientes(10)).thenReturn(new PendientesDto(10, 0, 0));
         when(usuarioRepository.findByTipoAndEstado(TipoUsuario.BIBLIOTECARIO, true)).thenReturn(List.of(ultimo));
         UsuarioRequest req = new UsuarioRequest("2021000010", "70000010", "Jorge", "Ruiz", "jorge.ruiz@gmail.com",
                 TipoUsuario.ALUMNO);

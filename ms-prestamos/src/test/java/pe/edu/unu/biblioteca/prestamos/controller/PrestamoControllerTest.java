@@ -10,7 +10,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
-import pe.edu.unu.biblioteca.prestamos.dto.PendientesResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.exception.GlobalExceptionHandler;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
@@ -178,25 +177,4 @@ class PrestamoControllerTest {
                 .andExpect(status().isOk());
     }
 
-    @Test
-    void pendientesDevuelve200ParaBibliotecario() throws Exception {   // RN08
-        when(consultaService.pendientes(4)).thenReturn(new PendientesResponse(4, 3, 0));
-
-        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(get("/api/prestamos/usuario/4/pendientes")
-                        )
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.usuCodigo").value(4))
-                .andExpect(jsonPath("$.prestamosActivos").value(3))
-                .andExpect(jsonPath("$.reservasPendientes").value(0));
-    }
-
-    @Test
-    void pendientesDa403ParaAlumno() throws Exception {
-        ContextoSeguridad.autenticar(2, "ALUMNO");
-        mvc.perform(get("/api/prestamos/usuario/4/pendientes")
-                        )
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(consultaService);
-    }
 }

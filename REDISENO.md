@@ -32,7 +32,7 @@ Usuarios y préstamos dependían **el uno del otro**: una dependencia circular.
 | Fase | Qué cambia | Estado |
 |---|---|---|
 | 1 | ms-usuarios publica eventos `usuario.*`; ms-prestamos guarda la copia local `Lector` y deja de llamar a ms-usuarios | ✅ |
-| 2 | ms-usuarios deja de llamar a ms-prestamos (RN08) | pendiente |
+| 2 | ms-usuarios deja de llamar a ms-prestamos (RN08) | ✅ |
 | 3 | Registro por cuenta propia validado contra el padrón + verificación por correo institucional | pendiente |
 | 4 | Reserva y préstamo se unen en un solo flujo de autoservicio | pendiente |
 | 5 | Copia local de libros en ms-prestamos; se quita el `PATCH /stock` | pendiente |
@@ -64,3 +64,18 @@ Usuarios y préstamos dependían **el uno del otro**: una dependencia circular.
 
 > Si tu RabbitMQ local ya tenía el binding antiguo `#` de `notificaciones.q`, recrea el contenedor
 > (`docker compose down` y `docker compose up -d`): RabbitMQ no guarda volumen con nombre.
+
+## Fase 2: ms-usuarios ya no llama a ms-prestamos
+
+Antes, para desactivar a un lector (o quitarle el rol a un bibliotecario), ms-usuarios preguntaba a
+ms-prestamos si tenía préstamos o reservas pendientes (RN08). Si ms-prestamos estaba caído, respondía **503**.
+
+Ahora **cada servicio aplica sus propias reglas**:
+
+- ms-usuarios desactiva la cuenta sin preguntar a nadie y publica `usuario.desactivado`.
+- ms-prestamos recibe el evento, marca al lector como inactivo en su copia y desde ese momento
+  rechaza nuevos préstamos y reservas (RN05). Los préstamos que el lector ya tenía siguen controlados
+  por ms-prestamos: aparecen en *vencidos*, generan sanción al devolverse tarde, etc.
+- Se eliminaron `PrestamosClient`, `PrestamosGateway`, `FeignConfig`, `ServicioNoDisponibleException` y
+  la dependencia de OpenFeign en ms-usuarios, y el endpoint `GET /api/prestamos/usuario/{id}/pendientes`
+  en ms-prestamos. **ms-usuarios no tiene ningún cliente HTTP hacia otros servicios.**

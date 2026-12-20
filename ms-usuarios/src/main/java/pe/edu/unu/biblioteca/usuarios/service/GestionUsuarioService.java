@@ -6,7 +6,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.edu.unu.biblioteca.usuarios.client.dto.PendientesDto;
 import pe.edu.unu.biblioteca.usuarios.dto.RestablecerPasswordResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioCreadoResponse;
 import pe.edu.unu.biblioteca.usuarios.dto.UsuarioRequest;
@@ -17,7 +16,6 @@ import pe.edu.unu.biblioteca.usuarios.event.UsuarioEvento;
 import pe.edu.unu.biblioteca.usuarios.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.usuarios.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.usuarios.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.usuarios.gateway.PrestamosGateway;
 import pe.edu.unu.biblioteca.usuarios.repository.UsuarioRepository;
 
 import java.time.Clock;
@@ -36,7 +34,6 @@ public class GestionUsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final GeneradorPassword generadorPassword;
-    private final PrestamosGateway prestamosGateway;
     private final ApplicationEventPublisher eventos;
     private final Clock clock;
 
@@ -77,7 +74,7 @@ public class GestionUsuarioService {
     }
 
     // CU-05: editar (no cambia contraseña ni estado). P4: el tipo se puede cambiar, con estas reglas:
-    // nadie cambia su propio tipo; un bibliotecario deja de serlo solo sin pendientes (RN08) y sin dejar 0 activos
+    // nadie cambia su propio tipo; un bibliotecario deja de serlo solo sin dejar 0 activos
     @Transactional
     public UsuarioResponse actualizar(Integer id, UsuarioRequest req, Integer usuCodigoActual) {
         Usuario u = buscar(id);
@@ -86,11 +83,8 @@ public class GestionUsuarioService {
             if (id.equals(usuCodigoActual)) {
                 throw new ReglaNegocioException("NO_PUEDE_CAMBIAR_SU_TIPO", "No puede cambiar su propio tipo de usuario");
             }
-            if (u.getTipo() == TipoUsuario.BIBLIOTECARIO) {
-                validarSinPendientes(id, "No se puede cambiar el tipo");
-                if (Boolean.TRUE.equals(u.getEstado())) {
-                    validarQueQuedeOtroBibliotecario(id);
-                }
+            if (u.getTipo() == TipoUsuario.BIBLIOTECARIO && Boolean.TRUE.equals(u.getEstado())) {
+                validarQueQuedeOtroBibliotecario(id);
             }
         }
         if (usuarioRepository.existsByCodigoUniversitarioAndCodigoNot(req.codigoUniversitario(), id)) {
@@ -112,7 +106,9 @@ public class GestionUsuarioService {
         return UsuarioResponse.de(u);
     }
 
-    // CU-05: activar / desactivar con RN08
+    // CU-05: activar / desactivar. Rediseño: ya NO se consulta a ms-prestamos (RN08). Desactivar solo cierra
+    // la cuenta; ms-prestamos recibe usuario.desactivado y bloquea nuevos préstamos y reservas (RN05), pero
+    // sigue controlando los préstamos que el lector tenga pendientes. Cada servicio aplica sus propias reglas.
     @Transactional
     public UsuarioResponse cambiarEstado(Integer id, boolean activo, Integer usuCodigoBibliotecario) {
         Usuario u = buscar(id);
@@ -120,9 +116,7 @@ public class GestionUsuarioService {
             if (id.equals(usuCodigoBibliotecario)) {
                 throw new ReglaNegocioException("NO_PUEDE_DESACTIVARSE", "No puede desactivar su propia cuenta");
             }
-            if (u.getTipo() != TipoUsuario.BIBLIOTECARIO) {
-                validarSinPendientes(id, "No se puede desactivar");
-            } else if (Boolean.TRUE.equals(u.getEstado())) {
+            if (u.getTipo() == TipoUsuario.BIBLIOTECARIO && Boolean.TRUE.equals(u.getEstado())) {
                 validarQueQuedeOtroBibliotecario(id);
             }
         }
@@ -153,15 +147,6 @@ public class GestionUsuarioService {
         u.setBloqueadoHasta(null);                        // también desbloquea la cuenta
         usuarioRepository.save(u);
         return new RestablecerPasswordResponse(u.getCodigo(), temporal, estabaBloqueada);
-    }
-
-    // RN08: sin préstamos activos ni reservas pendientes (consulta a ms-prestamos; 503 si no responde)
-    private void validarSinPendientes(Integer id, String accion) {
-        PendientesDto p = prestamosGateway.pendientes(id);
-        if (p.prestamosActivos() > 0 || p.reservasPendientes() > 0) {
-            throw new ReglaNegocioException("RN08", accion + ": tiene " + p.prestamosActivos()
-                    + " préstamo(s) activo(s) y " + p.reservasPendientes() + " reserva(s) pendiente(s)");
-        }
     }
 
     // P4: nunca quedarse sin bibliotecario activo. La consulta bloquea las filas (FOR UPDATE), así que dos

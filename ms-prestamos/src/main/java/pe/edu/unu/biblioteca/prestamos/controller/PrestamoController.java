@@ -47,13 +47,6 @@ public class PrestamoController {
         return consultaService.misPrestamos(id);
     }
 
-    // RN08: consultado por ms-usuarios antes de desactivar a un lector (solo bibliotecario)
-    @GetMapping("/usuario/{id}/pendientes")
-    public PendientesResponse pendientes(@PathVariable Integer id) {
-        usuarioActual.requerirBibliotecario();
-        return consultaService.pendientes(id);
-    }
-
     // CU-08
     @GetMapping("/vencidos")
     public List<VencidoResponse> vencidos() {

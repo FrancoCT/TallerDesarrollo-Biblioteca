@@ -146,11 +146,4 @@ public class ConsultaService {
         }
         return mapa;
     }
-
-    // RN08: préstamos activos y reservas pendientes de un lector
-    public PendientesResponse pendientes(Integer usuCodigo) {
-        return new PendientesResponse(usuCodigo,
-                prestamoRepository.countByUsuCodigoAndEstado(usuCodigo, EstadoPrestamo.ACTIVO),
-                reservaRepository.countByUsuCodigoAndEstado(usuCodigo, EstadoReserva.PENDIENTE));
-    }
 }

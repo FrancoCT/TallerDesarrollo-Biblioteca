@@ -9,7 +9,6 @@ import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LibroMasPrestadoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
-import pe.edu.unu.biblioteca.prestamos.dto.PendientesResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.VencidoResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.*;
 import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
@@ -146,14 +145,4 @@ class ConsultaServiceTest {
         assertThat(r).containsExactly(new LibroMasPrestadoResponse(1, "Ingeniería del software", 4L));
     }
 
-    @Test
-    void pendientesCuentaPrestamosActivosYReservasPendientes() {   // RN08
-        when(prestamoRepository.countByUsuCodigoAndEstado(2, EstadoPrestamo.ACTIVO)).thenReturn(2L);
-        when(reservaRepository.countByUsuCodigoAndEstado(2, EstadoReserva.PENDIENTE)).thenReturn(1L);
-
-        PendientesResponse r = service.pendientes(2);
-
-        assertThat(r).isEqualTo(new PendientesResponse(2, 2, 1));
-        assertThat(r.tienePendientes()).isTrue();
-    }
 }

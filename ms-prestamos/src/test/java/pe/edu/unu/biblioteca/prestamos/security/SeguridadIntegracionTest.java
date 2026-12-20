@@ -107,10 +107,4 @@ class SeguridadIntegracionTest {
         assertThat(r.body()).contains("\"codigo\":\"NO_AUTENTICADO\"");
     }
 
-    @Test
-    void elBibliotecarioConsultaPendientes() throws Exception {   // RN08, usuario 4 de 02_datos_prueba.sql
-        HttpResponse<String> r = get("/api/prestamos/usuario/4/pendientes", token(1, "BIBLIOTECARIO"));
-        assertThat(r.statusCode()).isEqualTo(200);
-        assertThat(r.body()).contains("\"prestamosActivos\":3");
-    }
 }

@@ -70,7 +70,6 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/prestamos/*/devolucion").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/prestamos/vencidos").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/prestamos/reportes/**").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.GET, "/api/prestamos/usuario/*/pendientes").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/reservas/codigo/**").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.POST, "/api/reservas/*/entrega").hasRole("BIBLIOTECARIO")
                 // Lector
