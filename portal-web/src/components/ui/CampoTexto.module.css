@@ -1,0 +1,61 @@
+.campo { display: flex; flex-direction: column; gap: var(--esp-2); }
+
+.etiqueta { font-weight: 600; font-size: var(--texto-sm); color: var(--negro); }
+
+.caja {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  background: var(--blanco);
+  border: 1.5px solid var(--borde);
+  border-radius: var(--radio-sm);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.caja:hover { border-color: var(--verde-300); }
+
+.caja:focus-within { border-color: var(--verde-700); box-shadow: var(--anillo-foco); }
+
+.conError,
+.conError:hover { border-color: var(--rojo-700); }
+
+/* Deshabilitado: no debe parecer un campo activo */
+.deshabilitado,
+.deshabilitado:hover { background: var(--verde-50); border-color: var(--borde); cursor: not-allowed; }
+.deshabilitado .entrada { color: var(--gris-600); cursor: not-allowed; }
+.deshabilitado .icono { opacity: 0.6; }
+
+.grande { min-height: 56px; border-radius: var(--radio); }
+.grande .entrada { font-size: var(--texto-lg); }
+
+.entrada {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: var(--esp-3) var(--esp-4);
+  border: 0;
+  background: transparent;
+  color: var(--negro);
+  font-size: var(--texto-md);
+}
+
+.entrada:focus { outline: none; }
+.entrada:focus-visible { box-shadow: none; }
+.entrada::placeholder { color: var(--gris-600); opacity: 0.8; }
+
+.icono { display: flex; padding-left: var(--esp-4); color: var(--gris-600); }
+.icono svg { width: 20px; height: 20px; }
+.icono + .entrada { padding-left: var(--esp-3); }
+
+.accesorio { display: flex; padding-right: var(--esp-2); }
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1);
+  color: var(--rojo-700);
+  font-size: var(--texto-sm);
+}
+.error svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
+
+.ayuda { color: var(--gris-600); font-size: var(--texto-sm); }

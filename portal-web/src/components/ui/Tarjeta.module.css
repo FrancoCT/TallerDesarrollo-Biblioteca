@@ -1,0 +1,41 @@
+.tarjeta {
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  padding: var(--esp-5);
+  min-width: 0;
+}
+
+.cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  margin-bottom: var(--esp-4);
+}
+
+.titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  font-size: var(--texto-lg);
+}
+
+.icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radio-sm);
+  background: var(--verde-100);
+  color: var(--verde-900);
+}
+.icono svg { width: 18px; height: 18px; }
+
+.acciones { display: flex; gap: var(--esp-2); }
+
+@media (max-width: 480px) {
+  .tarjeta { padding: var(--esp-4); }
+}

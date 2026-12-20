@@ -1,0 +1,60 @@
+/* Identidad visual del portal: predominan el verde y el blanco (paleta pastel profesional).
+   Únicos colores permitidos en el código: usar siempre estas variables. */
+:root {
+  /* Verdes */
+  --verde-900: #1F4D36;   /* títulos, texto sobre verde claro, menú activo */
+  --verde-700: #2F7A55;   /* botón principal, enlaces, foco (blanco encima: 5,2:1) */
+  --verde-300: #A8D5BA;   /* bordes activos, anillo de foco, ilustraciones */
+  --verde-100: #DCEFE3;   /* insignias Disponible / Activo, fondos de sección */
+  --verde-50:  #F3F9F5;   /* fondo general */
+  --blanco:    #FFFFFF;   /* tarjetas, barra lateral, formularios */
+
+  /* Acentos */
+  --amarillo-200: #F7E7A6; /* avisos: vence pronto, reserva pendiente */
+  --amarillo-600: #7A5C00; /* texto o icono sobre amarillo. Afinado desde #B8860B (2,6:1) a 5,0:1 */
+  --marron-100: #EFE4D6;   /* ubicación, etiquetas, estado Devuelto */
+  --marron-600: #7A5634;   /* botón terciario, acentos, iconos de libro */
+
+  /* Neutros */
+  --negro:    #1E1E1E;     /* texto principal */
+  --gris-600: #5B6460;     /* texto secundario (6,1:1 sobre blanco) */
+  --borde:    #DDE8E1;     /* bordes de tarjetas y tablas */
+
+  /* Solo errores y "vencido" */
+  --rojo-100: #F8DEDA;
+  --rojo-700: #A63D2F;
+
+  /* Velo del modal: verde 900 translúcido (liviano, con desenfoque en Modal.module.css) */
+  --velo: rgba(31, 77, 54, 0.30);
+
+  /* Tipografía */
+  --fuente-texto: 'Inter', system-ui, sans-serif;
+  --fuente-titulo: 'Lora', Georgia, serif;
+  --texto-xs: 0.75rem;
+  --texto-sm: 0.875rem;
+  --texto-md: 1rem;
+  --texto-lg: 1.125rem;
+  --texto-xl: 1.375rem;
+  --texto-2xl: 1.75rem;
+  --texto-3xl: 2.25rem;
+
+  /* Espacios 4/8/12/16/24/32 (y 48 para secciones) */
+  --esp-1: 4px;
+  --esp-2: 8px;
+  --esp-3: 12px;
+  --esp-4: 16px;
+  --esp-5: 24px;
+  --esp-6: 32px;
+  --esp-7: 48px;
+
+  /* Formas */
+  --radio: 12px;
+  --radio-sm: 8px;
+  --radio-pildora: 999px;
+  --sombra: 0 1px 2px rgb(31 77 54 / 0.05), 0 2px 8px rgb(31 77 54 / 0.05);
+  --sombra-modal: 0 12px 32px rgb(31 77 54 / 0.18);
+  --anillo-foco: 0 0 0 3px var(--verde-300);
+
+  --ancho-lateral: 248px;
+  --alto-superior: 64px;
+}

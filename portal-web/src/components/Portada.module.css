@@ -1,0 +1,30 @@
+.portada {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 132px;
+  flex-shrink: 0;
+  border-radius: 4px var(--radio-sm) var(--radio-sm) 4px;
+  overflow: hidden;
+}
+
+.iniciales { font-family: var(--fuente-titulo); font-size: var(--texto-2xl); font-weight: 700; }
+
+.lomo { position: absolute; inset: 0 auto 0 0; width: 8px; opacity: 0.35; background: currentColor; }
+
+.verde { background: var(--verde-100); color: var(--verde-900); }
+.amarillo { background: var(--amarillo-200); color: var(--amarillo-600); }
+.marron { background: var(--marron-100); color: var(--marron-600); }
+.menta { background: var(--verde-300); color: var(--verde-900); }
+
+@media (max-width: 400px) {
+  .portada { width: 76px; height: 108px; }
+  .iniciales { font-size: var(--texto-xl); }
+}
+
+/* Mini (tablas): va al final para ganar también en el celular */
+.portada.mini { width: 36px; height: 50px; border-radius: 2px 4px 4px 2px; }
+.mini .iniciales { font-size: var(--texto-sm); }
+.mini .lomo { width: 4px; }

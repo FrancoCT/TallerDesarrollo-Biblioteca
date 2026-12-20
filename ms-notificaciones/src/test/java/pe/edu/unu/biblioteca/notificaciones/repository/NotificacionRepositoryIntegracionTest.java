@@ -1,0 +1,58 @@
+package pe.edu.unu.biblioteca.notificaciones.repository;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+import pe.edu.unu.biblioteca.notificaciones.entity.EstadoNotificacion;
+import pe.edu.unu.biblioteca.notificaciones.entity.Notificacion;
+import pe.edu.unu.biblioteca.notificaciones.entity.TipoEvento;
+
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// Contra la BD real (mysql-notificaciones, puerto 3310) con los 4 registros de prueba.
+// El listener de RabbitMQ no arranca: estas pruebas no deben consumir notificaciones.q.
+@SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=false")
+@Transactional   // cada prueba hace rollback
+class NotificacionRepositoryIntegracionTest {
+
+    @Autowired NotificacionRepository repositorio;
+
+    @Test
+    void hayCuatroRegistrosDePrueba() {
+        assertThat(repositorio.count()).isEqualTo(4);
+    }
+
+    @Test
+    void buscaPorEventoId() {
+        Notificacion n = repositorio.findByEventoId("11111111-1111-4111-8111-111111111111").orElseThrow();
+        assertThat(n.getEstado()).isEqualTo(EstadoNotificacion.ENVIADO);
+        assertThat(n.getTipo()).isEqualTo(TipoEvento.PRESTAMO_REGISTRADO);
+        assertThat(n.getIntentos()).isEqualTo(1);
+    }
+
+    @Test
+    void eventoDeReservaSeGuardaConPreCodigoNulo() {
+        Notificacion n = new Notificacion();
+        n.setEventoId(UUID.randomUUID().toString());
+        n.setUsuCodigo(2);
+        n.setResNumero("R-000002");
+        n.setTipo(TipoEvento.RESERVA_REGISTRADA);
+        n.setCorreo("ana.rios@gmail.com");
+        n.setAsunto("Reserva R-000002 registrada");
+        n.setMensaje("Hola Ana Ríos: reservaste \"Clean Code\".");
+        n.setFechaCreacion(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
+
+        Notificacion guardada = repositorio.saveAndFlush(n);
+
+        Notificacion leida = repositorio.findByEventoId(guardada.getEventoId()).orElseThrow();
+        assertThat(leida.getPreCodigo()).isNull();
+        assertThat(leida.getResNumero()).isEqualTo("R-000002");
+        assertThat(leida.getEstado()).isEqualTo(EstadoNotificacion.PENDIENTE);
+        assertThat(leida.getIntentos()).isZero();
+    }
+}

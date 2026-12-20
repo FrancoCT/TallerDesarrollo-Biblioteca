@@ -1,0 +1,22 @@
+# MySQL solo para ms-prestamos (desarrollo).
+# Levantar:  docker compose -f docker-compose.prestamos.yml up -d
+# Workbench: host 127.0.0.1, puerto 3309, usuario root / root
+# Al unificar, este bloque se copia tal cual dentro del docker-compose.yml del equipo.
+services:
+  mysql-prestamos:
+    image: mysql:8.0
+    container_name: mysql-prestamos
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: bd_prestamos
+      MYSQL_USER: prestamos_app
+      MYSQL_PASSWORD: prestamos123
+      TZ: America/Lima
+    command: ["--default-time-zone=-05:00"]
+    ports:
+      - "3309:3306"        # 3309 en tu PC para no chocar con un MySQL local (3306)
+    volumes:
+      - datos-prestamos:/var/lib/mysql
+
+volumes:
+  datos-prestamos:

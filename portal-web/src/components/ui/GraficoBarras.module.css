@@ -1,0 +1,27 @@
+.grafico { margin: 0; }
+
+.lista { display: flex; flex-direction: column; gap: var(--esp-3); margin: 0; padding: 0; list-style: none; }
+
+.fila { display: grid; grid-template-columns: minmax(140px, 240px) 1fr; align-items: center; gap: var(--esp-4); }
+
+.etiqueta { overflow: hidden; font-size: var(--texto-sm); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+
+.pista { display: flex; align-items: center; gap: var(--esp-2); min-width: 0; }
+
+.barra {
+  height: 24px;
+  min-width: 4px;
+  border-radius: 0 var(--radio-sm) var(--radio-sm) 0;
+  background: var(--verde-700);
+  transition: width 0.4s ease-out;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.primera { background: var(--verde-900); }
+
+.valor { flex-shrink: 0; font-weight: 700; font-size: var(--texto-sm); color: var(--verde-900); }
+
+@media (max-width: 560px) {
+  .fila { grid-template-columns: 1fr; gap: var(--esp-1); }
+}

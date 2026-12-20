@@ -1,0 +1,12 @@
+# Compilados y dependencias
+target/
+node_modules/
+dist/
+*.log
+
+# Secretos locales (usar .env.example como plantilla)
+.env
+
+# IDE
+.idea/
+*.iml

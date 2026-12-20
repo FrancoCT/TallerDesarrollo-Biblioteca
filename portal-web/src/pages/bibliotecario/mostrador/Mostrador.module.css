@@ -1,0 +1,121 @@
+.pagina { display: flex; flex-direction: column; gap: var(--esp-5); }
+
+/* Arriba: buscar lector y buscar reserva, misma estructura y misma altura */
+.busquedas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--esp-4); align-items: stretch; }
+
+.busqueda { height: 100%; }
+
+/* Formulario en línea: el botón se alinea con la caja del campo, no con la ayuda ni el error */
+.enLinea { display: flex; align-items: flex-start; gap: var(--esp-2); }
+
+.crece { flex: 1; min-width: 0; }
+
+/* 29 px = alto de la etiqueta (21) + separación (8) */
+.botonBuscar { margin-top: 29px; flex-shrink: 0; }
+
+/* Aviso del resultado de cada acción, junto a la ficha */
+.zonaAviso { scroll-margin: calc(var(--alto-superior) + var(--esp-4)); }
+.zonaAviso:empty { display: none; }
+
+/* Ficha (izquierda) y acciones (derecha) */
+.atencion { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: var(--esp-4); align-items: start; }
+
+.ficha { display: flex; flex-direction: column; gap: var(--esp-4); border: 2px solid var(--verde-300); }
+
+.identidad { display: flex; align-items: flex-start; gap: var(--esp-4); }
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--verde-700);
+  color: var(--blanco);
+  font-weight: 700;
+  font-size: var(--texto-xl);
+}
+
+.identidadTexto { display: flex; flex: 1; flex-direction: column; gap: var(--esp-2); min-width: 0; }
+
+.nombre { font-size: var(--texto-2xl); }
+
+.insignias { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2); }
+
+.datos { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--esp-3); margin: 0; font-size: var(--texto-sm); }
+.datos dt { color: var(--gris-600); }
+.datos dd { margin: 0; overflow-wrap: anywhere; }
+
+.codigo { font-family: ui-monospace, monospace; font-weight: 600; }
+
+/* Contador de préstamos: cuántos más puede recibir o por qué no (ver cupo.ts) */
+.cupo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-shrink: 0;
+  min-width: 132px;
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--radio-sm);
+  text-align: center;
+}
+.cupoTitulo { font-family: var(--fuente-titulo); font-size: var(--texto-lg); font-weight: 700; line-height: 1.2; }
+.cupoDetalle { font-size: var(--texto-xs); font-weight: 600; }
+
+.cupo_verde { background: var(--verde-100); color: var(--verde-900); }
+.cupo_amarillo { background: var(--amarillo-200); color: var(--amarillo-600); }
+.cupo_rojo { background: var(--rojo-100); color: var(--rojo-700); }
+
+.bloque { display: flex; flex-direction: column; gap: var(--esp-3); }
+
+.subtitulo { display: flex; align-items: center; gap: var(--esp-2); font-size: var(--texto-md); }
+.subtitulo svg { width: 18px; height: 18px; color: var(--verde-700); }
+
+.accion { position: sticky; top: calc(var(--alto-superior) + var(--esp-4)); }
+
+.formulario { display: flex; flex-direction: column; gap: var(--esp-3); }
+
+.buscadorLibro { display: flex; align-items: flex-start; gap: var(--esp-2); margin-top: var(--esp-5); padding-top: var(--esp-4); border-top: 1px dashed var(--borde); }
+
+.resultados { display: flex; flex-direction: column; gap: var(--esp-2); margin: var(--esp-3) 0 0; padding: 0; list-style: none; }
+.resultados li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2) var(--esp-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-sm);
+}
+.resultados li.elegido { border-color: var(--verde-700); background: var(--verde-50); }
+
+.resultadoTexto { display: flex; flex: 1; flex-direction: column; min-width: 0; font-size: var(--texto-xs); }
+.resultadoTitulo { font-size: var(--texto-sm); font-weight: 600; }
+
+.detalleReserva { display: flex; flex-direction: column; gap: var(--esp-3); margin-top: var(--esp-4); padding-top: var(--esp-4); border-top: 1px solid var(--borde); }
+
+.botones { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+
+.otro { display: flex; justify-content: center; }
+
+/* Celular y tableta: búsquedas, ficha y acciones se apilan */
+@media (max-width: 1100px) {
+  .atencion { grid-template-columns: 1fr; }
+  .accion { position: static; }
+}
+
+@media (max-width: 900px) {
+  .busquedas { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .enLinea { flex-direction: column; align-items: stretch; }
+  .botonBuscar { margin-top: 0; }
+  .identidad { flex-wrap: wrap; }
+  .avatar { width: 48px; height: 48px; font-size: var(--texto-lg); }
+  .nombre { font-size: var(--texto-xl); }
+  .cupo { flex-direction: row; gap: var(--esp-2); width: 100%; }
+}

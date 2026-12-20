@@ -1,0 +1,47 @@
+.paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  margin-top: var(--esp-5);
+}
+
+.numeros { display: flex; gap: var(--esp-1); margin: 0; padding: 0; list-style: none; }
+
+.flecha,
+.numero {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1);
+  min-width: 40px;
+  height: 40px;
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-sm);
+  background: var(--blanco);
+  color: var(--verde-900);
+  font-weight: 600;
+  font-size: var(--texto-sm);
+  cursor: pointer;
+}
+
+.flecha svg { width: 16px; height: 16px; }
+
+.flecha:not(:disabled):hover,
+.numero:hover { border-color: var(--verde-300); background: var(--verde-50); }
+
+.flecha:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.numero[aria-current='page'] { background: var(--verde-700); border-color: var(--verde-700); color: var(--blanco); }
+
+.flecha:focus-visible,
+.numero:focus-visible { outline: none; box-shadow: var(--anillo-foco); }
+
+.resumen { display: none; color: var(--gris-600); font-size: var(--texto-sm); }
+
+@media (max-width: 560px) {
+  .numeros { display: none; }
+  .resumen { display: inline; }
+  .flecha span { display: none; }
+}

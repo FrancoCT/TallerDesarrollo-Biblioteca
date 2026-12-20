@@ -1,0 +1,18 @@
+# RabbitMQ y Mailpit compartidos por el equipo (desarrollo)
+# Levantar: docker compose -f docker-compose.infra.yml up -d
+name: infra
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"     # AMQP (microservicios)
+      - "15672:15672"   # consola web: http://localhost:15672  (guest / guest)
+    environment:
+      TZ: America/Lima
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit
+    ports:
+      - "1025:1025"     # SMTP (ms-notificaciones)
+      - "8025:8025"     # bandeja web: http://localhost:8025

@@ -1,0 +1,11 @@
+.ilustracion { display: block; width: 100%; max-width: 440px; height: auto; }
+
+.madera { fill: var(--marron-600); }
+.verdeOscuro { fill: var(--verde-700); }
+.verdeMedio { fill: var(--verde-300); }
+.verdeClaro { fill: var(--blanco); stroke: var(--verde-300); stroke-width: 2; }
+.amarillo { fill: var(--amarillo-200); }
+.marron { fill: var(--marron-100); stroke: var(--marron-600); stroke-width: 1.5; }
+.lomo { fill: var(--verde-100); }
+.lomoOscuro { fill: var(--amarillo-600); }
+.hoja { fill: var(--verde-700); }

@@ -1,0 +1,78 @@
+.contenedor {
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  overflow: hidden;
+}
+
+.tabla { width: 100%; border-collapse: collapse; font-size: var(--texto-sm); }
+
+.tabla th {
+  padding: var(--esp-3) var(--esp-4);
+  background: var(--verde-50);
+  border-bottom: 1px solid var(--borde);
+  color: var(--verde-900);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tabla td {
+  padding: var(--esp-3) var(--esp-4);
+  border-bottom: 1px solid var(--borde);
+  vertical-align: middle;
+}
+
+.tabla tbody tr:last-child td { border-bottom: 0; }
+.tabla tbody tr:hover td { background: var(--verde-50); }
+
+.derecha { text-align: right; }
+.tabla th.derecha { text-align: right; }
+
+.principal { font-weight: 600; color: var(--negro); }
+
+/* Celular: cada fila es una tarjeta apilada con "Etiqueta: valor" */
+@media (max-width: 640px) {
+  .contenedor { background: transparent; border: 0; box-shadow: none; overflow: visible; }
+  .tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabla, .tabla tbody, .tabla tr, .tabla td { display: block; width: 100%; }
+
+  .tabla tr {
+    margin-bottom: var(--esp-3);
+    padding: var(--esp-3) var(--esp-4);
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+  }
+  .tabla tbody tr:hover td { background: transparent; }
+
+  .tabla td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--esp-3);
+    padding: var(--esp-2) 0;
+    border-bottom: 1px dashed var(--borde);
+    text-align: right;
+  }
+  .tabla tr td:last-child { border-bottom: 0; }
+
+  .tabla td::before {
+    content: attr(data-etiqueta);
+    color: var(--gris-600);
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .tabla td.principal {
+    display: block;
+    padding-top: 0;
+    font-family: var(--fuente-titulo);
+    font-size: var(--texto-md);
+    color: var(--verde-900);
+    text-align: left;
+  }
+  .tabla td.principal::before { content: none; }
+}

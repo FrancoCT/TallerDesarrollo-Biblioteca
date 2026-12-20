@@ -1,0 +1,9 @@
+.reporte { display: flex; flex-direction: column; gap: var(--esp-5); }
+
+.cabecera { display: flex; flex-direction: column; gap: var(--esp-1); padding-bottom: var(--esp-4); border-bottom: 1px solid var(--borde); }
+
+/* Impresión limpia: en blanco, sin sombras ni bordes de tarjeta */
+@media print {
+  .reporte { padding: 0; border: 0; box-shadow: none; }
+  .reporte table { page-break-inside: avoid; }
+}

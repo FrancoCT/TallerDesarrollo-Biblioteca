@@ -1,0 +1,23 @@
+# MySQL solo para ms-notificaciones (desarrollo).
+# Levantar:  docker compose -f docker-compose.notificaciones.yml up -d
+# Workbench: host 127.0.0.1, puerto 3310, usuario root / root
+# Al unificar, este bloque se copia tal cual dentro del docker-compose.yml del equipo.
+name: bd-notificaciones
+services:
+  mysql-notificaciones:
+    image: mysql:8.0
+    container_name: mysql-notificaciones
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: bd_notificaciones
+      MYSQL_USER: notificaciones_app
+      MYSQL_PASSWORD: notificaciones123
+      TZ: America/Lima
+    command: ["--default-time-zone=-05:00"]
+    ports:
+      - "3310:3306"        # usuarios 3307, libros 3308, préstamos 3309, notificaciones 3310
+    volumes:
+      - datos-notificaciones:/var/lib/mysql
+
+volumes:
+  datos-notificaciones:

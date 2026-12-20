@@ -1,0 +1,20 @@
+.logo { display: inline-flex; align-items: center; gap: var(--esp-3); }
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--radio-sm);
+  background: var(--verde-700);
+  color: var(--blanco);
+}
+.marca svg { width: 22px; height: 22px; }
+
+.texto { display: flex; flex-direction: column; line-height: 1.1; }
+
+.linea1 { font-family: var(--fuente-titulo); font-size: var(--texto-lg); font-weight: 700; color: var(--verde-900); }
+
+.linea2 { font-size: var(--texto-xs); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--marron-600); }

@@ -1,0 +1,53 @@
+/* Compartido por Mis préstamos y Mis reservas */
+.pagina { display: flex; flex-direction: column; gap: var(--esp-5); }
+
+.pestanas {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: var(--esp-1);
+  padding: var(--esp-1);
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
+.pestana {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-2);
+  min-height: 40px;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--radio-sm);
+  background: transparent;
+  color: var(--gris-600);
+  font-weight: 500;
+  cursor: pointer;
+}
+.pestana svg { width: 18px; height: 18px; }
+.pestana:hover { color: var(--verde-900); background: var(--verde-50); }
+.pestana[aria-selected='true'] { background: var(--verde-100); color: var(--verde-900); font-weight: 600; }
+.pestana:focus-visible { outline: none; box-shadow: var(--anillo-foco); }
+
+.contador {
+  min-width: 22px;
+  padding: 0 var(--esp-2);
+  border-radius: var(--radio-pildora);
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+
+.retraso { color: var(--rojo-700); font-weight: 600; }
+
+.codigo { font-family: var(--fuente-texto); font-weight: 700; letter-spacing: 0.03em; }
+
+.introduccion { color: var(--gris-600); }
+
+@media (max-width: 480px) {
+  .pestanas { align-self: stretch; }
+  .pestana { flex: 1; justify-content: center; }
+}

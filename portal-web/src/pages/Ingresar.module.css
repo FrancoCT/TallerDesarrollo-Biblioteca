@@ -1,0 +1,77 @@
+.pantalla { display: grid; grid-template-columns: 1fr 1fr; min-height: 100vh; }
+
+/* Columna izquierda: panel verde con ilustración */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-6);
+  padding: var(--esp-7);
+  background: var(--verde-100);
+  border-right: 1px solid var(--verde-300);
+}
+
+/* Logo arriba; el bloque ocupa el resto y queda centrado verticalmente */
+.bloque {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--esp-6);
+  max-width: 440px;
+}
+
+.panelTexto { display: flex; flex-direction: column; gap: var(--esp-3); }
+
+.lema { font-family: var(--fuente-titulo); font-size: var(--texto-3xl); font-weight: 700; line-height: 1.15; color: var(--verde-900); }
+
+.descripcion { font-size: var(--texto-lg); color: var(--verde-900); }
+
+/* Columna derecha: formulario blanco */
+.lado {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-6);
+  background: var(--blanco);
+}
+
+.formulario { display: flex; flex-direction: column; gap: var(--esp-4); width: 100%; max-width: 400px; }
+
+.formulario h1 { font-size: var(--texto-3xl); }
+
+.campos { display: flex; flex-direction: column; gap: var(--esp-4); margin-top: var(--esp-2); }
+
+.ver {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radio-sm);
+  background: transparent;
+  color: var(--gris-600);
+  cursor: pointer;
+}
+.ver:hover { background: var(--verde-50); color: var(--verde-900); }
+.ver svg { width: 20px; height: 20px; }
+
+.pie { margin-top: var(--esp-2); color: var(--gris-600); font-size: var(--texto-sm); text-align: center; }
+
+.logoMovil { display: none; margin-bottom: var(--esp-4); }
+
+/* Celular: una sola columna */
+@media (max-width: 860px) {
+  .pantalla { grid-template-columns: 1fr; }
+  .panel { display: none; }
+  .lado { align-items: flex-start; padding: var(--esp-6) var(--esp-4); background: var(--verde-50); }
+  .formulario {
+    padding: var(--esp-5);
+    background: var(--blanco);
+    border: 1px solid var(--borde);
+    border-radius: var(--radio);
+    box-shadow: var(--sombra);
+  }
+  .formulario h1 { font-size: var(--texto-2xl); }
+  .logoMovil { display: block; }
+}

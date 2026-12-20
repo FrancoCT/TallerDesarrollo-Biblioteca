@@ -1,0 +1,114 @@
+/* Compartido por las pantallas del bibliotecario */
+.pagina { display: flex; flex-direction: column; gap: var(--esp-5); }
+
+.introduccion { color: var(--gris-600); max-width: 760px; }
+
+/* Barra de herramientas: búsqueda, filtros y acción principal (en su propia caja) */
+.herramientas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+
+/* Formulario en línea sin caja (por ejemplo, dentro de una tarjeta) */
+.enLinea { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--esp-3); }
+
+/* En ambos, los botones se alinean con la caja del campo y no con su ayuda o su error:
+   29 px = alto de la etiqueta (21) + separación (8) */
+.herramientas > button,
+.herramientas > a,
+.enLinea > button,
+.enLinea > a { flex-shrink: 0; margin-top: 29px; }
+
+/* Barra con texto y una acción (sin campos) */
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+
+.busqueda { flex: 1 1 260px; min-width: 0; }
+.filtro { flex: 0 1 220px; min-width: 160px; }
+.accionPrincipal { margin-left: auto; }
+
+.formulario { display: flex; flex-direction: column; gap: var(--esp-4); }
+
+.dosColumnas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--esp-4); }
+
+.acciones { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--esp-1); }
+
+.libro { display: flex; align-items: center; gap: var(--esp-3); }
+.libroTexto { display: flex; flex-direction: column; min-width: 0; }
+.secundario { color: var(--gris-600); font-size: var(--texto-xs); font-weight: 400; }
+
+.codigo { font-family: ui-monospace, monospace; font-size: var(--texto-sm); }
+
+/* Marca de la fila del usuario con sesión iniciada */
+.tu { color: var(--verde-700); font-weight: 600; }
+
+.ubicacion {
+  display: inline-block;
+  padding: 2px var(--esp-2);
+  border-radius: var(--radio-sm);
+  background: var(--marron-100);
+  color: var(--marron-600);
+  font-size: var(--texto-xs);
+  font-weight: 600;
+}
+
+.nota { color: var(--gris-600); font-size: var(--texto-sm); }
+
+.chips { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+.chip {
+  min-height: 36px;
+  padding: 0 var(--esp-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-pildora);
+  background: var(--blanco);
+  color: var(--verde-900);
+  font-size: var(--texto-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--verde-300); background: var(--verde-50); }
+.chip[aria-pressed='true'] { border-color: var(--verde-700); background: var(--verde-100); font-weight: 600; }
+.chip:focus-visible { outline: none; box-shadow: var(--anillo-foco); }
+
+/* Detalle clave: valor */
+.detalle { display: grid; grid-template-columns: auto 1fr; gap: var(--esp-2) var(--esp-4); margin: 0; font-size: var(--texto-sm); }
+.detalle dt { color: var(--gris-600); }
+.detalle dd { margin: 0; font-weight: 500; }
+
+/* Contraseña inicial: se muestra una sola vez */
+.clave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  background: var(--verde-50);
+  border: 1px dashed var(--verde-700);
+  border-radius: var(--radio-sm);
+}
+.claveTexto { font-family: ui-monospace, monospace; font-size: var(--texto-xl); font-weight: 700; letter-spacing: 0.08em; color: var(--verde-900); }
+
+@media (max-width: 640px) {
+  .herramientas, .enLinea { flex-direction: column; align-items: stretch; }
+  .herramientas > button, .herramientas > a, .enLinea > button, .enLinea > a { margin-top: 0; }
+  .filtro { flex-basis: auto; }
+  .accionPrincipal { margin-left: 0; }
+  .dosColumnas { grid-template-columns: 1fr; }
+  .acciones { justify-content: flex-start; }
+}

@@ -1,0 +1,56 @@
+/* Esqueletos con brillo suave en verde pastel */
+.bloque {
+  display: block;
+  height: 14px;
+  border-radius: var(--radio-sm);
+  background: linear-gradient(90deg, var(--verde-100) 0%, var(--verde-50) 50%, var(--verde-100) 100%);
+  background-size: 200% 100%;
+  animation: brillo 1.4s ease-in-out infinite;
+}
+
+@keyframes brillo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.larga { width: 100%; }
+.media { width: 65%; }
+.corta { width: 40%; }
+.grande { width: 50%; height: 32px; }
+.icono { width: 32px; height: 32px; }
+.portada { width: 96px; height: 132px; flex-shrink: 0; }
+.boton { width: 110px; height: 36px; margin-top: auto; }
+.pildora { width: 80px; height: 22px; border-radius: var(--radio-pildora); }
+
+.lineas { display: flex; flex-direction: column; gap: var(--esp-3); }
+
+.resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--esp-4);
+}
+
+.tarjeta,
+.libro,
+.fila {
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: var(--esp-5);
+}
+
+.tarjeta { display: flex; flex-direction: column; gap: var(--esp-3); }
+
+.libros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--esp-4);
+}
+
+.libro { display: flex; gap: var(--esp-4); }
+.columna { display: flex; flex: 1; flex-direction: column; gap: var(--esp-3); }
+
+.filas { display: flex; flex-direction: column; gap: var(--esp-2); }
+.fila { display: grid; grid-template-columns: 2fr 1fr 1fr auto; align-items: center; gap: var(--esp-4); padding: var(--esp-4); }
+
+@media (max-width: 480px) {
+  .libros { grid-template-columns: 1fr; }
+  .fila { grid-template-columns: 1fr; }
+}

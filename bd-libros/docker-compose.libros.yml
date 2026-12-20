@@ -1,0 +1,23 @@
+# MySQL solo para ms-libros (desarrollo).
+# Levantar:  docker compose -f docker-compose.libros.yml up -d
+# Workbench: host 127.0.0.1, puerto 3308, usuario root / root
+# Al unificar, este bloque se copia tal cual dentro del docker-compose.yml del equipo.
+name: bd-libros
+services:
+  mysql-libros:
+    image: mysql:8.0
+    container_name: mysql-libros
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: bd_libros
+      MYSQL_USER: libros_app
+      MYSQL_PASSWORD: libros123
+      TZ: America/Lima
+    command: ["--default-time-zone=-05:00"]
+    ports:
+      - "3308:3306"        # usuarios 3307, libros 3308, préstamos 3309
+    volumes:
+      - datos-libros:/var/lib/mysql
+
+volumes:
+  datos-libros:

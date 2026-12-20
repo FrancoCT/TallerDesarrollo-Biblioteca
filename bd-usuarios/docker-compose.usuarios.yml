@@ -1,0 +1,22 @@
+# MySQL solo para ms-usuarios (desarrollo).
+# Levantar:  docker compose -f docker-compose.usuarios.yml up -d
+# Workbench: host 127.0.0.1, puerto 3307, usuario root / root
+# Al unificar, este bloque se copia tal cual dentro del docker-compose.yml del equipo.
+services:
+  mysql-usuarios:
+    image: mysql:8.0
+    container_name: mysql-usuarios
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: bd_usuarios
+      MYSQL_USER: usuarios_app
+      MYSQL_PASSWORD: usuarios123
+      TZ: America/Lima
+    command: ["--default-time-zone=-05:00"]
+    ports:
+      - "3307:3306"        # 3307 (ms-prestamos usa 3309; ms-libros usará 3308)
+    volumes:
+      - datos-usuarios:/var/lib/mysql
+
+volumes:
+  datos-usuarios:
