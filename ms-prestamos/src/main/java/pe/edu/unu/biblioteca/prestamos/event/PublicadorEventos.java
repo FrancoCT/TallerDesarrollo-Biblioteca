@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoEvento;
 import pe.edu.unu.biblioteca.prestamos.entity.EventoSalida;
+import pe.edu.unu.biblioteca.prestamos.kafka.EspejoKafka;
 import pe.edu.unu.biblioteca.prestamos.repository.EventoSalidaRepository;
 
 import java.nio.charset.StandardCharsets;
@@ -34,17 +35,20 @@ public class PublicadorEventos {
     private final Clock clock;
     private final String exchange;
     private final long segundosConfirmacion;
+    private final EspejoKafka kafka;
 
     public PublicadorEventos(EventoSalidaRepository repositorio, RabbitTemplate rabbitTemplate,
                              TransactionTemplate transaccion, Clock clock,
                              @Value("${eventos.exchange}") String exchange,
-                             @Value("${eventos.confirmacion-segundos}") long segundosConfirmacion) {
+                             @Value("${eventos.confirmacion-segundos}") long segundosConfirmacion,
+                             EspejoKafka kafka) {
         this.repositorio = repositorio;
         this.rabbitTemplate = rabbitTemplate;
         this.transaccion = transaccion;
         this.clock = clock;
         this.exchange = exchange;
         this.segundosConfirmacion = segundosConfirmacion;
+        this.kafka = kafka;
     }
 
     public void enviarPendiente(String eventoId) {
@@ -70,6 +74,7 @@ public class PublicadorEventos {
                 registrarFallo(evento.getCodigo(), "Mensaje sin cola de destino: " + correlacion.getReturned().getReplyText());
             } else {
                 registrarEnvio(evento.getCodigo());
+                kafka.publicar(evento.getPayload());   // actividad 5: copia en Kafka, solo si RabbitMQ lo confirmó
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

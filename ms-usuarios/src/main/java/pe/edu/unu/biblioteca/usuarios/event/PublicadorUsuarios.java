@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import pe.edu.unu.biblioteca.usuarios.kafka.EspejoKafka;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -26,12 +27,14 @@ public class PublicadorUsuarios {
     private final RabbitTemplate rabbitTemplate;
     private final JsonMapper json;
     private final String exchange;
+    private final EspejoKafka kafka;
 
     public PublicadorUsuarios(RabbitTemplate rabbitTemplate, JsonMapper json,
-                              @Value("${eventos.exchange}") String exchange) {
+                              @Value("${eventos.exchange}") String exchange, EspejoKafka kafka) {
         this.rabbitTemplate = rabbitTemplate;
         this.json = json;
         this.exchange = exchange;
+        this.kafka = kafka;
     }
 
     @Async
@@ -50,6 +53,10 @@ public class PublicadorUsuarios {
         } catch (AmqpException e) {
             log.warn("No se pudo publicar {} del usuario {} (RabbitMQ no disponible): {}",
                     evento.tipo(), evento.usuCodigo(), e.getMessage());
+        }
+        // Copia en Kafka (actividad 5). Los eventos cuenta.* NO se copian: llevan el código de verificación
+        if (evento instanceof UsuarioEvento) {
+            kafka.publicar("usuario-" + evento.usuCodigo(), json.writeValueAsString(evento));
         }
     }
 }

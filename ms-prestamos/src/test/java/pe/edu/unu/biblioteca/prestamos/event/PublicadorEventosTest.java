@@ -14,6 +14,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoEvento;
 import pe.edu.unu.biblioteca.prestamos.entity.EventoSalida;
+import pe.edu.unu.biblioteca.prestamos.kafka.EspejoKafka;
 import pe.edu.unu.biblioteca.prestamos.repository.EventoSalidaRepository;
 
 import java.net.ConnectException;
@@ -36,6 +37,7 @@ class PublicadorEventosTest {
     @Mock EventoSalidaRepository repositorio;
     @Mock RabbitTemplate rabbitTemplate;
     @Mock PlatformTransactionManager transactionManager;
+    @Mock EspejoKafka kafka;
 
     PublicadorEventos publicador;
 
@@ -43,7 +45,7 @@ class PublicadorEventosTest {
     void setUp() {
         Clock clock = Clock.fixed(AHORA.atZone(LIMA).toInstant(), LIMA);
         publicador = new PublicadorEventos(repositorio, rabbitTemplate, new TransactionTemplate(transactionManager),
-                clock, "biblioteca.eventos", 5);
+                clock, "biblioteca.eventos", 5, kafka);
     }
 
     private EventoSalida pendiente(int codigo, String eventoId) {
@@ -90,6 +92,7 @@ class PublicadorEventosTest {
         assertThat(mensaje.getValue().getMessageProperties().getContentType()).isEqualTo("application/json");
         assertThat(mensaje.getValue().getMessageProperties().<String>getHeader("tipo")).isEqualTo("PRESTAMO_REGISTRADO");
         assertThat(new String(mensaje.getValue().getBody(), StandardCharsets.UTF_8)).contains("Ana Ríos");
+        verify(kafka).publicar(e.getPayload());   // actividad 5: confirmado por RabbitMQ -> copia en Kafka
     }
 
     @Test
@@ -104,6 +107,7 @@ class PublicadorEventosTest {
         assertThat(e.getIntentos()).isEqualTo(1);
         assertThat(e.getUltimoError()).contains("nack").contains("cola llena");
         assertThat(e.getFechaEnvio()).isNull();
+        verifyNoInteractions(kafka);   // sin confirmación no se copia: se copiará cuando el reintento funcione
     }
 
     @Test

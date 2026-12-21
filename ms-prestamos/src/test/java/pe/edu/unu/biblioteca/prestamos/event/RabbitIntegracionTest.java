@@ -10,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoEvento;
 import pe.edu.unu.biblioteca.prestamos.entity.EventoSalida;
+import pe.edu.unu.biblioteca.prestamos.kafka.EspejoKafka;
 import pe.edu.unu.biblioteca.prestamos.repository.EventoSalidaRepository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -39,6 +40,7 @@ class RabbitIntegracionTest {
     @Autowired TransactionTemplate transaccion;
     @Autowired JsonMapper json;   // el mapper que autoconfigura Spring Boot (el mismo del outbox)
     @Autowired Clock clock;
+    @Autowired EspejoKafka kafka;
 
     EventoSalida registro;
 
@@ -84,7 +86,7 @@ class RabbitIntegracionTest {
 
         // Mismo publicador de producción, apuntando al exchange de prueba
         PublicadorEventos publicador = new PublicadorEventos(repositorio, rabbitTemplate, transaccion, clock,
-                EXCHANGE_PRUEBA, 5);
+                EXCHANGE_PRUEBA, 5, kafka);
         publicador.enviarPendiente(eventoId);
 
         Message mensaje = rabbitTemplate.receive(cola.getName(), 5000);

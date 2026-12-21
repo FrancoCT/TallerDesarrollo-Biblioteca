@@ -333,3 +333,56 @@ Las simulaciones dejan la base de datos como estaba: borran los préstamos que c
 `notificaciones.q`, así que ms-notificaciones recibía también `libro.*`, `usuario.*` y `ejemplares.*` y los mandaba a
 su DLQ. Ningún servicio lo declara ya; se borró de la instancia (`DELETE /api/bindings/%2F/e/biblioteca.eventos/q/notificaciones.q/%23`).
 Un RabbitMQ recién creado no lo tiene.
+
+## Actividad 5 (Kafka): topic con `retention.ms=60000`
+
+Enunciado: *configurar un topic con `retention.ms=60000` (1 min) y verificar que los mensajes se borran tras ese
+tiempo.* Se aplica a ms-usuarios y ms-prestamos.
+
+### Diseño: Kafka en paralelo
+
+RabbitMQ sigue moviendo los datos entre servicios (copias locales, outbox, notificaciones). **Además**, cada evento
+real se copia en un topic de Kafka propio de su servicio:
+
+| Topic | Lo crea | Qué se escribe | Clave |
+|---|---|---|---|
+| `usuarios.eventos` | ms-usuarios (`kafka/KafkaConfig`) | eventos `usuario.*` (alta, cambios, activar/desactivar) | `usuario-N` |
+| `prestamos.eventos` | ms-prestamos (`kafka/KafkaConfig`) | lo que el outbox confirma en RabbitMQ (solicitudes, préstamos, `ejemplares.*`) | `usuario-N` o `libro-N` |
+
+- Cada topic se crea al arrancar el servicio con un bean `NewTopic`: 3 particiones, `retention.ms=60000`,
+  `segment.ms=10000` (Kafka solo borra segmentos cerrados; con 10 s el segmento se cierra pronto).
+- El broker revisa la retención cada 10 s (`KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS=10000`; por defecto son 5 min),
+  así que los mensajes desaparecen entre los 60 y los ~80 s.
+- La clave hace que los eventos de un mismo usuario o libro vayan a la misma partición, en orden.
+- Los eventos `cuenta.*` **no** se copian: llevan el código de verificación de 6 dígitos.
+- Si Kafka está caído, el servicio sigue funcionando: `max.block.ms=2000` y el error solo se registra en el log.
+- `docker-compose.yml`: servicios `kafka` (`apache/kafka:4.1.0`, modo KRaft; `kafka:19092` dentro de Docker,
+  `localhost:9092` desde Windows) y `kafka-ui` en **http://localhost:8090**.
+
+### Simulación en el navegador
+
+**Doble clic en `pruebas/SIMULAR-KAFKA.bat`**: a la izquierda, el portal; a la derecha, Kafka UI.
+
+| Paso | Lo que se ve |
+|---|---|
+| 0 | La configuración de cada topic: `retention.ms = 60000` (1 minuto); los dos topics empiezan vacíos |
+| 1 | Rosa activa y vuelve a desactivar a Pedro → 2 mensajes en `usuarios.eventos` con clave `usuario-8` |
+| 2 | Luis solicita «The Clean Coder» y la cancela → mensajes en `prestamos.eventos` (`usuario-3`, `libro-5`) |
+| 3 | Cuenta regresiva: cada 10 s se recarga la lista de topics y se ve cuántos mensajes quedan |
+| 4 | Los dos topics quedan en 0 y el primer offset avanzó: Kafka los borró por tiempo, sin que nadie los leyera |
+
+### Verificación desde la consola
+
+```bash
+docker exec rediseno-kafka-1 /opt/kafka/bin/kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name usuarios.eventos --describe
+docker exec rediseno-kafka-1 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic usuarios.eventos --time -2   # primer offset
+docker exec rediseno-kafka-1 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic usuarios.eventos --time -1   # siguiente a escribir
+```
+
+(En Git Bash, anteponer `MSYS_NO_PATHCONV=1`.) Mensajes retenidos = siguiente − primero; pasado el minuto es 0.
+
+**Resultados:**
+- Con la API: `usuarios.eventos` pasó de 0 a 2 mensajes retenidos y `prestamos.eventos` de 0 a 5. A los 90 s,
+  primer offset = siguiente offset en los dos, es decir, 0 retenidos.
+- La simulación del navegador, ensayada sin ventanas (`HEADLESS=1`), terminó con «VERIFICADO»: los mensajes se borraron en unos 95 s.
+- Maven: ms-usuarios 94/94 y ms-prestamos 132/132, con la cobertura mínima cumplida.
