@@ -205,7 +205,7 @@ export default function GestionUsuarios() {
                 ? 'Podrá volver a ingresar al portal.'
                 : cambio.tipo === 'BIBLIOTECARIO'
                   ? 'No podrá ingresar al portal. Debe quedar al menos un bibliotecario activo.'
-                  : 'No podrá ingresar al portal ni pedir préstamos o reservas. Sus préstamos pendientes siguen vigentes hasta que los devuelva.'}
+                  : 'No podrá ingresar al portal ni solicitar libros. Sus préstamos pendientes siguen vigentes hasta que los devuelva.'}
             </p>
             {errorCambio && <Alerta tipo="error" titulo="No se pudo cambiar el estado">{errorCambio}</Alerta>}
           </>

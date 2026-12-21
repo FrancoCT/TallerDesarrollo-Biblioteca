@@ -65,17 +65,15 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // Bibliotecario
-                .requestMatchers(HttpMethod.POST, "/api/prestamos").hasRole("BIBLIOTECARIO")
+                // Bibliotecario: busca por código de recojo, entrega y recibe la devolución
+                .requestMatchers(HttpMethod.GET, "/api/prestamos/recojo/**").hasRole("BIBLIOTECARIO")
+                .requestMatchers(HttpMethod.POST, "/api/prestamos/*/entrega").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.PUT, "/api/prestamos/*/devolucion").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/prestamos/vencidos").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.GET, "/api/prestamos/reportes/**").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.GET, "/api/reservas/codigo/**").hasRole("BIBLIOTECARIO")
-                .requestMatchers(HttpMethod.POST, "/api/reservas/*/entrega").hasRole("BIBLIOTECARIO")
-                // Lector
-                .requestMatchers(HttpMethod.POST, "/api/reservas").hasAnyRole("ALUMNO", "DOCENTE")
-                .requestMatchers(HttpMethod.GET, "/api/reservas/mias").hasAnyRole("ALUMNO", "DOCENTE")
-                .requestMatchers(HttpMethod.PATCH, "/api/reservas/*/cancelar").hasAnyRole("ALUMNO", "DOCENTE")
+                // Lector: solicita y cancela (autoservicio)
+                .requestMatchers(HttpMethod.POST, "/api/prestamos").hasAnyRole("ALUMNO", "DOCENTE")
+                .requestMatchers(HttpMethod.PATCH, "/api/prestamos/*/cancelar").hasAnyRole("ALUMNO", "DOCENTE")
                 // GET /api/prestamos/usuario/{id}: autenticado; el controlador verifica propietario o bibliotecario
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth

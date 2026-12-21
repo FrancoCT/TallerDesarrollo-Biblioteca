@@ -1,4 +1,4 @@
-/* Compartido por Mis préstamos y Mis reservas */
+/* Pestañas de Mis préstamos */
 .pagina { display: flex; flex-direction: column; gap: var(--esp-5); }
 
 .pestanas {

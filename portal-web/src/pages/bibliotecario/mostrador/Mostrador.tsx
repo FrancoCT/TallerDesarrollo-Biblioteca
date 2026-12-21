@@ -8,14 +8,13 @@ import { Alerta, Boton, CampoTexto, Cargando, EstadoVacio, Modal, Tarjeta } from
 import { diasHasta, fecha, plural } from '../../../utils/formato';
 import { useAviso } from '../../../utils/useAviso';
 import { esCodigoUniversitario, soloDigitos } from '../../../utils/validacion';
-import BuscarReserva from './BuscarReserva';
-import { calcularCupo } from './cupo';
+import BuscarSolicitud from './BuscarSolicitud';
 import FichaLector from './FichaLector';
-import ModalEntrega, { type ReservaAEntregar } from './ModalEntrega';
-import RegistrarPrestamo from './RegistrarPrestamo';
+import ModalEntrega, { type SolicitudAEntregar } from './ModalEntrega';
 import estilos from './Mostrador.module.css';
 
-// Flujo de ventanilla: buscar lector → ficha → préstamo, devolución o entrega de reserva
+// Flujo de ventanilla: el lector trae su código de recojo → se entrega el libro; o se busca al lector para recibir una devolución.
+// Ya no hay préstamo directo: todo préstamo empieza con la solicitud del lector en el portal.
 export default function Mostrador() {
   const [params, setParams] = useSearchParams();
   const codigoUrl = params.get('codigo') ?? '';
@@ -33,8 +32,8 @@ export default function Mostrador() {
   const [aDevolver, setADevolver] = useState<PrestamoItem | null>(null);
   const [devolviendo, setDevolviendo] = useState(false);
   const [errorDevolucion, setErrorDevolucion] = useState<string | null>(null);
-  const [aEntregar, setAEntregar] = useState<ReservaAEntregar | null>(null);
-  const [versionReserva, setVersionReserva] = useState(0);
+  const [aEntregar, setAEntregar] = useState<SolicitudAEntregar | null>(null);
+  const [versionBusqueda, setVersionBusqueda] = useState(0);
   const { aviso, clave: claveAviso, mostrar, cerrar: cerrarAviso } = useAviso();
   const zonaAviso = useRef<HTMLDivElement>(null);
 
@@ -114,11 +113,6 @@ export default function Mostrador() {
     if (lector) void cargarSituacion(lector, consulta.current);
   };
 
-  function prestamoRegistrado(c: Comprobante) {
-    mostrar('exito', `Préstamo N.º ${c.preCodigo} registrado`, <>«{c.tituloLibro}» para {c.lector}. Vence el {fecha(c.fechaVencimiento)}.</>);
-    refrescar();
-  }
-
   async function confirmarDevolucion() {
     if (!aDevolver || devolviendo) return;
     setDevolviendo(true);
@@ -146,10 +140,10 @@ export default function Mostrador() {
     }
   }
 
-  function reservaEntregada(c: Comprobante, numero: string) {
+  function libroEntregado(c: Comprobante, codigoRecojo: string) {
     setAEntregar(null);
-    setVersionReserva((v) => v + 1);
-    mostrar('exito', `Reserva ${numero} entregada`, <>Se registró el préstamo N.º {c.preCodigo} de «{c.tituloLibro}». Vence el {fecha(c.fechaVencimiento)}.</>);
+    setVersionBusqueda((v) => v + 1);
+    mostrar('exito', `${codigoRecojo} entregado`, <>«{c.tituloLibro}» para {c.lector}. Debe devolverlo hasta el {fecha(c.fechaVencimiento)}.</>);
     refrescar();
   }
 
@@ -157,6 +151,14 @@ export default function Mostrador() {
     <div className={estilos.pagina}>
       {/* Dos búsquedas con la misma estructura: tarjeta con título e icono, campo y botón en línea */}
       <div className={estilos.busquedas}>
+        <BuscarSolicitud
+          key={versionBusqueda}
+          alEntregar={setAEntregar}
+          alAtender={(c) => {
+            cerrarAviso();
+            setParams({ codigo: c });
+          }}
+        />
         <Tarjeta titulo="Buscar lector" icono={<IdCard />} className={estilos.busqueda}>
           <form onSubmit={buscar} noValidate className={estilos.enLinea} role="search">
             <CampoTexto
@@ -172,19 +174,10 @@ export default function Mostrador() {
               error={errorCodigo}
               ayuda="Escribe o escanea el carné y presiona Enter."
               className={estilos.crece}
-              autoFocus
             />
-            <Boton type="submit" icono={<Search aria-hidden="true" />} className={estilos.botonBuscar} cargando={cargando}>Buscar</Boton>
+            <Boton type="submit" variante="secundario" icono={<Search aria-hidden="true" />} className={estilos.botonBuscar} cargando={cargando}>Buscar</Boton>
           </form>
         </Tarjeta>
-        <BuscarReserva
-          key={versionReserva}
-          alEntregar={setAEntregar}
-          alAtender={(c) => {
-            cerrarAviso();
-            setParams({ codigo: c });
-          }}
-        />
       </div>
 
       <div ref={zonaAviso} className={estilos.zonaAviso}>{aviso}</div>
@@ -196,7 +189,7 @@ export default function Mostrador() {
         <EstadoVacio
           icono={<IdCard />}
           titulo="Atiende a un lector"
-          mensaje="Busca al lector por su código universitario para ver su situación, prestarle un libro, recibir una devolución o entregarle una reserva."
+          mensaje="Ingresa el código de recojo que muestra el lector para entregarle su libro, o busca al lector por su código universitario para ver su situación y recibir una devolución."
         />
       )}
 
@@ -211,13 +204,17 @@ export default function Mostrador() {
                 setErrorDevolucion(null);
                 setADevolver(p);
               }}
-              alEntregar={(r) => setAEntregar({ resCodigo: r.resCodigo, numero: r.numero, titulo: r.titulo, fechaLimite: r.fechaLimite, lector: `${lector.nombres} ${lector.apellidos}` })}
-            />
-            <RegistrarPrestamo
-              lector={lector}
-              listo={situacion !== null}
-              bloqueo={situacion ? calcularCupo(lector, situacion).bloqueo : null}
-              alRegistrar={prestamoRegistrado}
+              alEntregar={(p) =>
+                p.codigoRecojo &&
+                p.fechaLimiteRecojo &&
+                setAEntregar({
+                  preCodigo: p.preCodigo,
+                  codigoRecojo: p.codigoRecojo,
+                  titulo: p.titulo,
+                  fechaLimiteRecojo: p.fechaLimiteRecojo,
+                  lector: `${lector.nombres} ${lector.apellidos}`,
+                })
+              }
             />
           </div>
           <div className={estilos.otro}>
@@ -245,9 +242,10 @@ export default function Mostrador() {
               ¿Confirmas la devolución de <strong>{aDevolver.titulo}</strong>
               {lector && <> de {lector.nombres} {lector.apellidos}</>}?
             </p>
-            {diasHasta(aDevolver.fechaVencimiento) >= 0 ? (
+            {aDevolver.fechaVencimiento && diasHasta(aDevolver.fechaVencimiento) >= 0 && (
               <Alerta tipo="exito">Vence el {fecha(aDevolver.fechaVencimiento)}. Se devuelve a tiempo.</Alerta>
-            ) : (
+            )}
+            {aDevolver.fechaVencimiento && diasHasta(aDevolver.fechaVencimiento) < 0 && (
               <Alerta tipo="aviso">
                 Venció hace {plural(-diasHasta(aDevolver.fechaVencimiento), 'día', 'días')}. Se generará una sanción automáticamente.
               </Alerta>
@@ -257,7 +255,7 @@ export default function Mostrador() {
         )}
       </Modal>
 
-      <ModalEntrega reserva={aEntregar} alCerrar={() => setAEntregar(null)} alEntregar={reservaEntregada} />
+      <ModalEntrega solicitud={aEntregar} alCerrar={() => setAEntregar(null)} alEntregar={libroEntregado} />
     </div>
   );
 }

@@ -8,7 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 // ms-libros simulado con stock en memoria (ISBN-13 válidos).
-// El stock disponible inicial ya descuenta los préstamos activos y reservas pendientes de 02_datos_prueba.sql.
+// El stock disponible inicial ya descuenta los préstamos activos y solicitudes pendientes de 02_datos_prueba.sql.
 public class LibroClientSimulado implements LibroClient {
 
     private static final class Libro {

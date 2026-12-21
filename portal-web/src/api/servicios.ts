@@ -2,7 +2,7 @@
 import { pedir } from './cliente';
 import type {
   Categoria, CategoriaRequest, Comprobante, LibroCatalogo, LibroContrato, LibroRequest, LoginResponse, MasPrestado,
-  MisPrestamos, Pagina, RegistroRespuesta, ReservaCreada, ReservaDetalle, ReservaItem, TipoUsuario, Usuario, Vencido,
+  MisPrestamos, Pagina, RecojoDetalle, RegistroRespuesta, SolicitudCreada, TipoUsuario, Usuario, Vencido,
 } from './tipos';
 
 // ---------- ms-usuarios ----------
@@ -87,9 +87,6 @@ export const cambiarEstadoCategoria = (catCodigo: number, activo: boolean) =>
 // ---------- ms-prestamos ----------
 export const obtenerMisPrestamos = (usuCodigo: number) => pedir<MisPrestamos>(`/api/prestamos/usuario/${usuCodigo}`);
 
-export const registrarPrestamo = (codigoUniversitario: string, isbn: string) =>
-  pedir<Comprobante>('/api/prestamos', { metodo: 'POST', cuerpo: { codigoUniversitario, isbn } });
-
 export const registrarDevolucion = (preCodigo: number) =>
   pedir<Comprobante>(`/api/prestamos/${preCodigo}/devolucion`, { metodo: 'PUT' });
 
@@ -98,14 +95,15 @@ export const listarVencidos = () => pedir<Vencido[]>('/api/prestamos/vencidos');
 export const masPrestados = (desde: string, hasta: string) =>
   pedir<MasPrestado[]>(`/api/prestamos/reportes/mas-prestados?desde=${desde}&hasta=${hasta}`);
 
-export const reservar = (isbn: string) => pedir<ReservaCreada>('/api/reservas', { metodo: 'POST', cuerpo: { isbn } });
+// Lector: solicita un libro (aparta un ejemplar 48 h) y puede cancelar mientras no lo recoja
+export const solicitarLibro = (isbn: string) =>
+  pedir<SolicitudCreada>('/api/prestamos', { metodo: 'POST', cuerpo: { isbn } });
 
-export const obtenerMisReservas = () => pedir<ReservaItem[]>('/api/reservas/mias');
+export const cancelarSolicitud = (preCodigo: number) =>
+  pedir<void>(`/api/prestamos/${preCodigo}/cancelar`, { metodo: 'PATCH' });
 
-export const cancelarReserva = (resCodigo: number) =>
-  pedir<void>(`/api/reservas/${resCodigo}/cancelar`, { metodo: 'PATCH' });
+// Bibliotecario: busca por el código de recojo y entrega con verificación de identidad
+export const buscarPorCodigoRecojo = (codigo: string) => pedir<RecojoDetalle>(`/api/prestamos/recojo/${codigo}`);
 
-export const buscarReserva = (numero: string) => pedir<ReservaDetalle>(`/api/reservas/codigo/${numero}`);
-
-export const entregarReserva = (resCodigo: number, documento: string) =>
-  pedir<Comprobante>(`/api/reservas/${resCodigo}/entrega`, { metodo: 'POST', cuerpo: { documento } });
+export const entregarLibro = (preCodigo: number, documento: string) =>
+  pedir<Comprobante>(`/api/prestamos/${preCodigo}/entrega`, { metodo: 'POST', cuerpo: { documento } });

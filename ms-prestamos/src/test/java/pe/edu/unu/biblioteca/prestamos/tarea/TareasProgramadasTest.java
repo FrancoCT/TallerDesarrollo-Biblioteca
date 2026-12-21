@@ -28,13 +28,13 @@ class TareasProgramadasTest {
     }
 
     @Test
-    void siLaPrimeraReservaFallaLaSegundaIgualSeProcesa() {
-        when(tareasService.reservasPorVencer()).thenReturn(List.of(1, 2));
-        doThrow(new ServicioNoDisponibleException("ms-libros caído")).when(tareasService).vencerReserva(1);
+    void siLaPrimeraSolicitudFallaLaSegundaIgualSeProcesa() {
+        when(tareasService.solicitudesPorVencer()).thenReturn(List.of(1, 2));
+        doThrow(new ServicioNoDisponibleException("ms-libros caído")).when(tareasService).vencerSolicitud(1);
 
-        assertThatCode(() -> tareas.vencerReservas()).doesNotThrowAnyException();
+        assertThatCode(() -> tareas.vencerSolicitudes()).doesNotThrowAnyException();
 
-        verify(tareasService).vencerReserva(2);
+        verify(tareasService).vencerSolicitud(2);
     }
 
     @Test

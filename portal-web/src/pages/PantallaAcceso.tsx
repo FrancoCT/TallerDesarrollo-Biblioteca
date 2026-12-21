@@ -14,7 +14,7 @@ export default function PantallaAcceso({ children }: { children: ReactNode }) {
           <div className={estilos.panelTexto}>
             <p className={estilos.lema}>Tu biblioteca, a un clic</p>
             <p className={estilos.descripcion}>
-              Crea tu cuenta con tu código universitario, consulta el catálogo, reserva libros y revisa tus préstamos
+              Crea tu cuenta con tu código universitario, consulta el catálogo, solicita libros y revisa tus préstamos
               desde cualquier lugar.
             </p>
           </div>

@@ -18,7 +18,6 @@ export default defineConfig({
       '/api/libros': LIBROS,
       '/api/categorias': LIBROS,
       '/api/prestamos': PRESTAMOS,
-      '/api/reservas': PRESTAMOS,
     },
   },
 });

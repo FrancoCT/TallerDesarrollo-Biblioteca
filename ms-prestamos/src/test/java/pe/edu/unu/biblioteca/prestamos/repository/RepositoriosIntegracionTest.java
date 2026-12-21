@@ -4,8 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
-import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
+import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,20 +17,17 @@ class RepositoriosIntegracionTest {
 
     @Autowired PrestamoRepository prestamoRepository;
     @Autowired SancionRepository sancionRepository;
-    @Autowired ReservaRepository reservaRepository;
 
     @Test
     void cargaLosDatosDePrueba() {
-        assertThat(prestamoRepository.count()).isEqualTo(10);
+        // 10 préstamos + 3 reservas no entregadas que V4 convirtió en filas de Prestamo
+        assertThat(prestamoRepository.count()).isEqualTo(13);
         assertThat(sancionRepository.count()).isEqualTo(1);
-        assertThat(reservaRepository.count()).isEqualTo(4);
     }
 
     @Test
     void rn01_lector4TieneTresPrestamosActivos() {
-        long activos = prestamoRepository.countByUsuCodigoAndEstado(4, EstadoPrestamo.ACTIVO);
-        long pendientes = reservaRepository.countByUsuCodigoAndEstado(4, EstadoReserva.PENDIENTE);
-        assertThat(activos + pendientes).isEqualTo(3);
+        assertThat(prestamoRepository.countByUsuCodigoAndEstadoIn(4, EstadoPrestamo.EN_CURSO)).isEqualTo(3);
     }
 
     @Test
@@ -45,8 +41,8 @@ class RepositoriosIntegracionTest {
 
     @Test
     void rn06_lector2YaTieneElLibro1() {
-        assertThat(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstado(2, 1, EstadoPrestamo.ACTIVO)).isTrue();
-        assertThat(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstado(2, 2, EstadoPrestamo.ACTIVO)).isFalse();
+        assertThat(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstadoIn(2, 1, EstadoPrestamo.EN_CURSO)).isTrue();
+        assertThat(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstadoIn(2, 2, EstadoPrestamo.EN_CURSO)).isFalse();
     }
 
     @Test
@@ -66,9 +62,23 @@ class RepositoriosIntegracionTest {
     }
 
     @Test
-    void cu12_buscarReservaPorCodigo() {
-        Reserva r = reservaRepository.findByNumero("R-000001").orElseThrow();
-        assertThat(r.getUsuCodigo()).isEqualTo(2);
-        assertThat(r.getFechaLimite()).isEqualTo(r.getFechaReserva().plusHours(48));
+    void cu12_laReservaAntiguaAhoraEsUnaSolicitudConSuCodigo() {
+        Prestamo p = prestamoRepository.findByCodigoRecojo("R-000001").orElseThrow();
+        assertThat(p.getUsuCodigo()).isEqualTo(2);
+        assertThat(p.getEstado()).isEqualTo(EstadoPrestamo.SOLICITADO);
+        assertThat(p.getFechaLimiteRecojo()).isEqualTo(p.getFechaSolicitud().plusHours(48));
+        assertThat(p.getUsuCodigoBibliotecario()).isNull();
+    }
+
+    @Test
+    void laReservaEntregadaQuedoUnidaASuPrestamo() {
+        Prestamo p = prestamoRepository.findByCodigoRecojo("R-000003").orElseThrow();
+        assertThat(p.getEstado()).isNotIn(EstadoPrestamo.SOLICITADO, EstadoPrestamo.CANCELADO, EstadoPrestamo.EXPIRADO);
+        assertThat(p.getFechaPrestamo()).isNotNull();
+    }
+
+    @Test
+    void elSiguienteCodigoDeRecojoContinuaLaNumeracion() {
+        assertThat(prestamoRepository.ultimoNumeroRecojo()).isGreaterThanOrEqualTo(4L);
     }
 }

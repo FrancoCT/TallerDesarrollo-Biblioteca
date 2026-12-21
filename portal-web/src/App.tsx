@@ -18,7 +18,6 @@ import Recuperar from './pages/Recuperar';
 import Registro from './pages/Registro';
 import Inicio from './pages/Inicio';
 import MisPrestamos from './pages/MisPrestamos';
-import MisReservas from './pages/MisReservas';
 import { NoEncontrado, SinPermiso } from './pages/PantallaAviso';
 
 function RedirigirLectores() {
@@ -62,7 +61,7 @@ export default function App() {
         <Route path="/inicio" element={<Inicio />} />
         <Route path="/catalogo" element={<Catalogo />} />
         <Route path="/mis-prestamos" element={<MisPrestamos />} />
-        <Route path="/mis-reservas" element={<MisReservas />} />
+        <Route path="/mis-reservas" element={<Navigate to="/mis-prestamos" replace />} />
       </Route>
 
       {/* Bibliotecario */}

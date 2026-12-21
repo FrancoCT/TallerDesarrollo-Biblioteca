@@ -1,30 +1,30 @@
 import { useState, type FormEvent } from 'react';
 import { PackageCheck } from 'lucide-react';
 import { mensajeDe } from '../../../api/cliente';
-import { entregarReserva } from '../../../api/servicios';
+import { entregarLibro } from '../../../api/servicios';
 import type { Comprobante } from '../../../api/tipos';
 import { Alerta, Boton, CampoTexto, Modal } from '../../../components/ui';
 import { fechaHora } from '../../../utils/formato';
 import { esCodigoUniversitario, esDni, soloDigitos } from '../../../utils/validacion';
 import estilos from '../Gestion.module.css';
 
-export interface ReservaAEntregar {
-  resCodigo: number;
-  numero: string;
+export interface SolicitudAEntregar {
+  preCodigo: number;
+  codigoRecojo: string;
   titulo: string;
-  fechaLimite: string;
+  fechaLimiteRecojo: string;
   lector?: string;
 }
 
 interface Props {
-  reserva: ReservaAEntregar | null;
+  solicitud: SolicitudAEntregar | null;
   alCerrar: () => void;
-  alEntregar: (c: Comprobante, numero: string) => void;
+  alEntregar: (c: Comprobante, codigoRecojo: string) => void;
 }
 
 // CU-12 / RN10: la entrega exige el documento que presenta el lector (DNI o código universitario).
-// No se rellena solo: el backend lo compara con los datos del dueño de la reserva.
-export default function ModalEntrega({ reserva, alCerrar, alEntregar }: Props) {
+// No se rellena solo: el backend lo compara con los datos de quien hizo la solicitud.
+export default function ModalEntrega({ solicitud, alCerrar, alEntregar }: Props) {
   const [documento, setDocumento] = useState('');
   const [errorCampo, setErrorCampo] = useState<string>();
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export default function ModalEntrega({ reserva, alCerrar, alEntregar }: Props) {
 
   async function confirmar(e?: FormEvent) {
     e?.preventDefault();
-    if (!reserva || guardando) return;
+    if (!solicitud || guardando) return;
     if (!esDni(documento) && !esCodigoUniversitario(documento)) {
       setErrorCampo('Ingrese el DNI (8 dígitos) o el código universitario (10 dígitos)');
       return;
@@ -47,9 +47,9 @@ export default function ModalEntrega({ reserva, alCerrar, alEntregar }: Props) {
     setGuardando(true);
     setError(null);
     try {
-      const comprobante = await entregarReserva(reserva.resCodigo, documento);
+      const comprobante = await entregarLibro(solicitud.preCodigo, documento);
       setDocumento('');
-      alEntregar(comprobante, reserva.numero);
+      alEntregar(comprobante, solicitud.codigoRecojo);
     } catch (err) {
       setError(mensajeDe(err));
     } finally {
@@ -59,33 +59,33 @@ export default function ModalEntrega({ reserva, alCerrar, alEntregar }: Props) {
 
   return (
     <Modal
-      abierto={reserva !== null}
-      titulo="Entregar reserva"
+      abierto={solicitud !== null}
+      titulo="Entregar libro"
       icono={<PackageCheck />}
       alCerrar={cerrar}
       bloqueado={guardando}
       acciones={
         <>
           <Boton variante="secundario" onClick={cerrar} disabled={guardando}>Cancelar</Boton>
-          <Boton onClick={() => confirmar()} cargando={guardando}>{guardando ? 'Guardando…' : 'Entregar y registrar préstamo'}</Boton>
+          <Boton onClick={() => confirmar()} cargando={guardando}>{guardando ? 'Guardando…' : 'Entregar libro'}</Boton>
         </>
       }
     >
-      {reserva && (
+      {solicitud && (
         <form onSubmit={confirmar} noValidate className={estilos.formulario}>
           <dl className={estilos.detalle}>
-            <dt>Reserva</dt>
-            <dd className={estilos.codigo}>{reserva.numero}</dd>
+            <dt>Código de recojo</dt>
+            <dd className={estilos.codigo}>{solicitud.codigoRecojo}</dd>
             <dt>Libro</dt>
-            <dd>{reserva.titulo}</dd>
-            {reserva.lector && (
+            <dd>{solicitud.titulo}</dd>
+            {solicitud.lector && (
               <>
                 <dt>Lector</dt>
-                <dd>{reserva.lector}</dd>
+                <dd>{solicitud.lector}</dd>
               </>
             )}
             <dt>Recoger hasta</dt>
-            <dd>{fechaHora(reserva.fechaLimite)}</dd>
+            <dd>{fechaHora(solicitud.fechaLimiteRecojo)}</dd>
           </dl>
           <CampoTexto
             etiqueta="Documento que presenta el lector"
@@ -97,7 +97,7 @@ export default function ModalEntrega({ reserva, alCerrar, alEntregar }: Props) {
               setErrorCampo(undefined);
             }}
             error={errorCampo}
-            ayuda="Se verifica que coincida con el dueño de la reserva (RN10)."
+            ayuda="Se verifica que coincida con quien hizo la solicitud (RN10). El plazo del préstamo empieza hoy."
             autoFocus
           />
           {error && <Alerta tipo="error" titulo="No se pudo entregar">{error}</Alerta>}

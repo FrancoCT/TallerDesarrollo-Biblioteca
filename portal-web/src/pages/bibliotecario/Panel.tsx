@@ -11,7 +11,7 @@ import estilos from './Panel.module.css';
 export const DIAS_REPORTE = 90;
 
 const ACCESOS: { a: string; texto: string; detalle: string; icono: LucideIcon }[] = [
-  { a: '/mostrador', texto: 'Atender en mostrador', detalle: 'Préstamos, devoluciones y entrega de reservas', icono: ConciergeBell },
+  { a: '/mostrador', texto: 'Atender en mostrador', detalle: 'Entrega por código de recojo y devoluciones', icono: ConciergeBell },
   { a: '/gestion/libros?nuevo=1', texto: 'Registrar libro', detalle: 'Agregar un título al catálogo', icono: BookPlus },
   { a: '/gestion/usuarios', texto: 'Usuarios', detalle: 'Buscar cuentas y activarlas o desactivarlas', icono: Users },
 ];

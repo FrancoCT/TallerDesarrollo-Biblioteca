@@ -47,29 +47,23 @@ export interface Categoria {
 }
 
 // ms-prestamos: GET /api/prestamos/usuario/{id}
-export type EstadoPrestamo = 'ACTIVO' | 'DEVUELTO' | 'DEVUELTO_CON_RETRASO';
-export type EstadoReserva = 'PENDIENTE' | 'ENTREGADA' | 'CANCELADA' | 'VENCIDA';
+// Un solo flujo: el lector solicita (SOLICITADO) -> lo recoge (ACTIVO) -> lo devuelve (DEVUELTO*).
+// Si no lo recoge en 48 h queda EXPIRADO; si lo cancela, CANCELADO.
+export type EstadoPrestamo = 'SOLICITADO' | 'ACTIVO' | 'DEVUELTO' | 'DEVUELTO_CON_RETRASO' | 'CANCELADO' | 'EXPIRADO';
 
 export interface PrestamoItem {
   preCodigo: number;
+  codigoRecojo: string | null; // R-000123 (null en préstamos antiguos hechos en el mostrador)
   libCodigo: number;
   titulo: string;
-  fechaPrestamo: string; // LocalDateTime
-  fechaVencimiento: string; // LocalDate
+  estado: EstadoPrestamo;
+  fechaSolicitud: string; // LocalDateTime
+  fechaLimiteRecojo: string | null;
+  fechaPrestamo: string | null; // al recogerlo
+  fechaVencimiento: string | null; // LocalDate, al recogerlo
   fechaDevolucion: string | null;
   diasRetraso: number;
-  estado: EstadoPrestamo;
   vencido: boolean;
-}
-
-export interface ReservaItem {
-  resCodigo: number;
-  numero: string; // R-000123
-  libCodigo: number;
-  titulo: string;
-  fechaReserva: string;
-  fechaLimite: string;
-  estado: EstadoReserva;
 }
 
 export interface SancionItem {
@@ -86,12 +80,11 @@ export interface MisPrestamos {
   lector: string;
   tipo: string;
   prestamosActivos: number;
-  limite: number;
-  reservasPendientes: number;
+  solicitudesPendientes: number;
+  limite: number; // RN01: activos + solicitudes pendientes < limite
   prestamosVencidos: number;
   habilitadoDesde: string | null; // null si no tiene sanción vigente
   prestamos: PrestamoItem[];
-  reservas: ReservaItem[];
   sanciones: SancionItem[];
 }
 
@@ -148,7 +141,7 @@ export interface CategoriaRequest {
   descripcion: string | null;
 }
 
-// ms-prestamos: POST /api/prestamos, PUT /{id}/devolucion, POST /api/reservas/{id}/entrega
+// ms-prestamos: POST /api/prestamos/{id}/entrega, PUT /api/prestamos/{id}/devolucion
 export interface Comprobante {
   preCodigo: number;
   usuCodigo: number;
@@ -182,12 +175,12 @@ export interface MasPrestado {
   veces: number;
 }
 
-// ms-prestamos: GET /api/reservas/codigo/{codigo}
-export interface ReservaDetalle {
-  resCodigo: number;
-  numero: string;
-  estado: EstadoReserva;
-  fechaLimite: string;
+// ms-prestamos: GET /api/prestamos/recojo/{codigo}
+export interface RecojoDetalle {
+  preCodigo: number;
+  codigoRecojo: string;
+  estado: EstadoPrestamo;
+  fechaLimiteRecojo: string;
   vigente: boolean;
   usuCodigo: number;
   nombres: string;
@@ -199,14 +192,14 @@ export interface ReservaDetalle {
   ubicacion: string;
 }
 
-// ms-prestamos: POST /api/reservas
-export interface ReservaCreada {
-  resCodigo: number;
-  numero: string;
+// ms-prestamos: POST /api/prestamos (el lector solicita)
+export interface SolicitudCreada {
+  preCodigo: number;
+  codigoRecojo: string;
   libCodigo: number;
   tituloLibro: string;
   ubicacion: string;
-  fechaReserva: string;
-  fechaLimite: string;
-  estado: EstadoReserva;
+  fechaSolicitud: string;
+  fechaLimiteRecojo: string;
+  estado: EstadoPrestamo;
 }

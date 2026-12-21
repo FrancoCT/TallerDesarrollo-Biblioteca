@@ -21,9 +21,9 @@ public class TareasProgramadas {
     private final PublicadorEventos publicador;
 
     // RN09, CP-22: cada hora
-    @Scheduled(cron = "${tareas.reservas-vencidas.cron}", zone = "${tareas.zona}")
-    public void vencerReservas() {
-        procesar("Reservas vencidas", tareasService.reservasPorVencer(), tareasService::vencerReserva);
+    @Scheduled(cron = "${tareas.solicitudes-vencidas.cron}", zone = "${tareas.zona}")
+    public void vencerSolicitudes() {
+        procesar("Solicitudes no recogidas", tareasService.solicitudesPorVencer(), tareasService::vencerSolicitud);
     }
 
     // RF11: diaria 08:00

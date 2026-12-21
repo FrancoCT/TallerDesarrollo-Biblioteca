@@ -42,11 +42,12 @@ public class PlantillaCorreo {
                     hola + "devolviste " + titulo + " con " + dias(e) + " día(s) de retraso. "
                             + "Podrás recibir préstamos desde el " + fecha(e.fechaFinSancion()) + ".");
             case RESERVA_REGISTRADA -> new Correo(
-                    "Reserva " + e.resNumero() + " registrada",
-                    hola + "reservaste " + titulo + ". Recógelo en la biblioteca con tu carné o DNI hasta el "
-                            + fechaHora(e.fechaLimiteReserva()) + ".");
+                    "Solicitud " + e.resNumero() + " registrada",
+                    hola + "solicitaste " + titulo + ". Recógelo en la biblioteca hasta el "
+                            + fechaHora(e.fechaLimiteReserva()) + " mostrando el código " + e.resNumero()
+                            + " y tu carné o DNI. El plazo del préstamo empieza cuando lo recoges.");
             case RESERVA_VENCIDA -> new Correo(
-                    "Tu reserva " + e.resNumero() + " venció",
+                    "Tu solicitud " + e.resNumero() + " venció",
                     hola + "no recogiste " + titulo + " a tiempo; el ejemplar fue liberado.");
             case CODIGO_VERIFICACION -> new Correo(
                     "Tu código para activar la cuenta de la Biblioteca UNU: " + e.codigo(),

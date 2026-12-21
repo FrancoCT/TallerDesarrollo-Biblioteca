@@ -11,16 +11,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.event.TipoEvento;
 import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
-import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
 import java.time.*;
@@ -39,7 +36,6 @@ class TareasServiceTest {
     static final LocalDateTime AHORA = LocalDateTime.of(2026, 10, 10, 10, 0);
     final Clock clock = Clock.fixed(AHORA.atZone(LIMA).toInstant(), LIMA);
 
-    @Mock ReservaRepository reservaRepository;
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock LectorService lectores;
@@ -53,20 +49,20 @@ class TareasServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TareasService(reservaRepository, prestamoRepository, sancionRepository,
+        service = new TareasService(prestamoRepository, sancionRepository,
                 lectores, libroGateway, eventos, clock);
     }
 
-    private Reserva reserva(EstadoReserva estado) {
-        Reserva r = new Reserva();
-        r.setCodigo(2);
-        r.setNumero("R-000002");
-        r.setUsuCodigo(3);
-        r.setLibCodigo(6);
-        r.setFechaReserva(AHORA.minusHours(50));
-        r.setFechaLimite(AHORA.minusHours(2));
-        r.setEstado(estado);
-        return r;
+    private Prestamo solicitud(EstadoPrestamo estado) {
+        Prestamo p = new Prestamo();
+        p.setCodigo(2);
+        p.setCodigoRecojo("R-000002");
+        p.setUsuCodigo(3);
+        p.setLibCodigo(6);
+        p.setFechaSolicitud(AHORA.minusHours(50));
+        p.setFechaLimiteRecojo(AHORA.minusHours(2));
+        p.setEstado(estado);
+        return p;
     }
 
     private Prestamo prestamo() {
@@ -82,25 +78,25 @@ class TareasServiceTest {
     }
 
     @Test
-    void reservasPorVencerDevuelveLosCodigos() {
-        when(reservaRepository.findByEstadoAndFechaLimiteBefore(EstadoReserva.PENDIENTE, AHORA))
-                .thenReturn(List.of(reserva(EstadoReserva.PENDIENTE)));
+    void solicitudesPorVencerDevuelveLosCodigos() {
+        when(prestamoRepository.findByEstadoAndFechaLimiteRecojoBefore(EstadoPrestamo.SOLICITADO, AHORA))
+                .thenReturn(List.of(solicitud(EstadoPrestamo.SOLICITADO)));
 
-        assertThat(service.reservasPorVencer()).containsExactly(2);
+        assertThat(service.solicitudesPorVencer()).containsExactly(2);
     }
 
     @Test
-    void cp22_vencerReservaMarcaVencidaReponeStockYPublica() {
-        Reserva r = reserva(EstadoReserva.PENDIENTE);
-        when(reservaRepository.findById(2)).thenReturn(Optional.of(r));
+    void cp22_vencerSolicitudLaMarcaExpiradaReponeStockYPublica() {
+        Prestamo s = solicitud(EstadoPrestamo.SOLICITADO);
+        when(prestamoRepository.findById(2)).thenReturn(Optional.of(s));
         when(lectores.obtenerPorId(3)).thenReturn(docente);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
 
-        service.vencerReserva(2);
+        service.vencerSolicitud(2);
 
-        assertThat(r.getEstado()).isEqualTo(EstadoReserva.VENCIDA);
-        InOrder orden = inOrder(reservaRepository, libroGateway, eventos);
-        orden.verify(reservaRepository).saveAndFlush(r);
+        assertThat(s.getEstado()).isEqualTo(EstadoPrestamo.EXPIRADO);
+        InOrder orden = inOrder(prestamoRepository, libroGateway, eventos);
+        orden.verify(prestamoRepository).saveAndFlush(s);
         orden.verify(libroGateway).reponerStock(6);
         ArgumentCaptor<EventoNotificacion> evento = ArgumentCaptor.forClass(EventoNotificacion.class);
         orden.verify(eventos).publishEvent(evento.capture());
@@ -110,24 +106,23 @@ class TareasServiceTest {
     }
 
     @Test
-    void unaReservaYaEntregadaNoSeToca() {
-        when(reservaRepository.findById(2)).thenReturn(Optional.of(reserva(EstadoReserva.ENTREGADA)));
+    void unaSolicitudYaEntregadaNoSeToca() {
+        when(prestamoRepository.findById(2)).thenReturn(Optional.of(solicitud(EstadoPrestamo.ACTIVO)));
 
-        service.vencerReserva(2);
+        service.vencerSolicitud(2);
 
-        verify(reservaRepository, never()).saveAndFlush(any());
+        verify(prestamoRepository, never()).saveAndFlush(any());
         verifyNoInteractions(libroGateway, lectores, eventos);
     }
 
     @Test
     void siMsLibrosFallaAlReponerSeLanzaYNoSePublica() {
-        Reserva r = reserva(EstadoReserva.PENDIENTE);
-        when(reservaRepository.findById(2)).thenReturn(Optional.of(r));
+        when(prestamoRepository.findById(2)).thenReturn(Optional.of(solicitud(EstadoPrestamo.SOLICITADO)));
         when(lectores.obtenerPorId(3)).thenReturn(docente);
         when(libroGateway.obtenerPorId(6)).thenReturn(libro);
         doThrow(new ServicioNoDisponibleException("caído")).when(libroGateway).reponerStock(6);
 
-        assertThatThrownBy(() -> service.vencerReserva(2)).isInstanceOf(ServicioNoDisponibleException.class);
+        assertThatThrownBy(() -> service.vencerSolicitud(2)).isInstanceOf(ServicioNoDisponibleException.class);
 
         verifyNoInteractions(eventos);   // el @Transactional deshace el cambio de estado
     }
@@ -176,12 +171,12 @@ class TareasServiceTest {
     @Test
     void losEventosDeLasTareasTienenIdDeterministico() {   // RNF09: una tarea repetida no duplica correos
         Prestamo p = prestamo();
-        Reserva r = reserva(EstadoReserva.VENCIDA);
+        Prestamo r = solicitud(EstadoPrestamo.EXPIRADO);
 
         assertThat(EventoNotificacion.prestamoPorVencer(p, docente, "DDD", AHORA).eventoId())
                 .isEqualTo(EventoNotificacion.prestamoPorVencer(p, docente, "DDD", AHORA.plusHours(1)).eventoId());
-        assertThat(EventoNotificacion.reservaVencida(r, docente, "DDD", AHORA).eventoId())
-                .isEqualTo(EventoNotificacion.reservaVencida(r, docente, "DDD", AHORA.plusHours(1)).eventoId());
+        assertThat(EventoNotificacion.solicitudVencida(r, docente, "DDD", AHORA).eventoId())
+                .isEqualTo(EventoNotificacion.solicitudVencida(r, docente, "DDD", AHORA.plusHours(1)).eventoId());
         // los demás eventos siguen con UUID aleatorio
         assertThat(EventoNotificacion.prestamoRegistrado(p, docente, "DDD", AHORA).eventoId())
                 .isNotEqualTo(EventoNotificacion.prestamoRegistrado(p, docente, "DDD", AHORA).eventoId());

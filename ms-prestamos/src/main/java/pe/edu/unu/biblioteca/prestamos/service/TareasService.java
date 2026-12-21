@@ -7,14 +7,11 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
-import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
 import java.time.Clock;
@@ -28,7 +25,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TareasService {
 
-    private final ReservaRepository reservaRepository;
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
     private final LectorService lectores;   // copia local: no llama a ms-usuarios
@@ -36,29 +32,29 @@ public class TareasService {
     private final ApplicationEventPublisher eventos;
     private final Clock clock;
 
-    // RN09: reservas pendientes cuyo plazo de 48 h ya pasó
+    // RN09: solicitudes que no se recogieron dentro de las 48 h
     @Transactional(readOnly = true)
-    public List<Integer> reservasPorVencer() {
-        return reservaRepository.findByEstadoAndFechaLimiteBefore(EstadoReserva.PENDIENTE, ahora()).stream()
-                .map(Reserva::getCodigo)
+    public List<Integer> solicitudesPorVencer() {
+        return prestamoRepository.findByEstadoAndFechaLimiteRecojoBefore(EstadoPrestamo.SOLICITADO, ahora()).stream()
+                .map(Prestamo::getCodigo)
                 .toList();
     }
 
-    // RN09, CP-22: VENCIDA + reponer stock + aviso. Si ms-libros falla, rollback y se reintenta en la próxima hora.
+    // RN09, CP-22: EXPIRADO + reponer stock + aviso. Si ms-libros falla, rollback y se reintenta en la próxima hora.
     @Transactional
-    public void vencerReserva(Integer resCodigo) {
-        Reserva reserva = reservaRepository.findById(resCodigo).orElse(null);
-        if (reserva == null || reserva.getEstado() != EstadoReserva.PENDIENTE) {
+    public void vencerSolicitud(Integer preCodigo) {
+        Prestamo solicitud = prestamoRepository.findById(preCodigo).orElse(null);
+        if (solicitud == null || solicitud.getEstado() != EstadoPrestamo.SOLICITADO) {
             return;   // ya fue entregada, cancelada o vencida por otra ejecución
         }
-        LectorDto lector = lectores.obtenerPorId(reserva.getUsuCodigo());
-        LibroDto libro = libroGateway.obtenerPorId(reserva.getLibCodigo());
+        LectorDto lector = lectores.obtenerPorId(solicitud.getUsuCodigo());
+        LibroDto libro = libroGateway.obtenerPorId(solicitud.getLibCodigo());
 
-        reserva.setEstado(EstadoReserva.VENCIDA);
-        reservaRepository.saveAndFlush(reserva);
-        libroGateway.reponerStock(reserva.getLibCodigo());   // al final: si falla, se deshace el cambio de estado
+        solicitud.setEstado(EstadoPrestamo.EXPIRADO);
+        prestamoRepository.saveAndFlush(solicitud);
+        libroGateway.reponerStock(solicitud.getLibCodigo());   // al final: si falla, se deshace el cambio de estado
 
-        eventos.publishEvent(EventoNotificacion.reservaVencida(reserva, lector, libro.titulo(), ahora()));
+        eventos.publishEvent(EventoNotificacion.solicitudVencida(solicitud, lector, libro.titulo(), ahora()));
     }
 
     // RF11: préstamos activos que vencen mañana

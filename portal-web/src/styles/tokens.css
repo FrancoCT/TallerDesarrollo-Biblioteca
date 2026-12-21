@@ -10,7 +10,7 @@
   --blanco:    #FFFFFF;   /* tarjetas, barra lateral, formularios */
 
   /* Acentos */
-  --amarillo-200: #F7E7A6; /* avisos: vence pronto, reserva pendiente */
+  --amarillo-200: #F7E7A6; /* avisos: vence pronto, libro por recoger */
   --amarillo-600: #7A5C00; /* texto o icono sobre amarillo. Afinado desde #B8860B (2,6:1) a 5,0:1 */
   --marron-100: #EFE4D6;   /* ubicación, etiquetas, estado Devuelto */
   --marron-600: #7A5634;   /* botón terciario, acentos, iconos de libro */

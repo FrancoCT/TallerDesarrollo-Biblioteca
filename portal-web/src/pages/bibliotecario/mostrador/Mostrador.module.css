@@ -1,6 +1,6 @@
 .pagina { display: flex; flex-direction: column; gap: var(--esp-5); }
 
-/* Arriba: buscar lector y buscar reserva, misma estructura y misma altura */
+/* Arriba: entregar por código de recojo y buscar lector, misma estructura y misma altura */
 .busquedas { display: grid; grid-template-columns: 1fr 1fr; gap: var(--esp-4); align-items: stretch; }
 
 .busqueda { height: 100%; }
@@ -18,7 +18,7 @@
 .zonaAviso:empty { display: none; }
 
 /* Ficha (izquierda) y acciones (derecha) */
-.atencion { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: var(--esp-4); align-items: start; }
+.atencion { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-4); align-items: start; }
 
 .ficha { display: flex; flex-direction: column; gap: var(--esp-4); border: 2px solid var(--verde-300); }
 
@@ -95,7 +95,7 @@
 .resultadoTexto { display: flex; flex: 1; flex-direction: column; min-width: 0; font-size: var(--texto-xs); }
 .resultadoTitulo { font-size: var(--texto-sm); font-weight: 600; }
 
-.detalleReserva { display: flex; flex-direction: column; gap: var(--esp-3); margin-top: var(--esp-4); padding-top: var(--esp-4); border-top: 1px solid var(--borde); }
+.detalleSolicitud { display: flex; flex-direction: column; gap: var(--esp-3); margin-top: var(--esp-4); padding-top: var(--esp-4); border-top: 1px solid var(--borde); }
 
 .botones { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
 

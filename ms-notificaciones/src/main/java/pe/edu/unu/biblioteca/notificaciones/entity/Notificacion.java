@@ -34,7 +34,7 @@ public class Notificacion {
     @Column(name = "PreCodigo")
     private Integer preCodigo;
 
-    // Código de reserva R-000123 (solo eventos de reserva)
+    // Código de recojo R-000123 (solo eventos reserva.*: solicitud registrada o vencida)
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "ResNumero", length = 8)
     private String resNumero;

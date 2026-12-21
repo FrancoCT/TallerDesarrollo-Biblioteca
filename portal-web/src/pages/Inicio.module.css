@@ -26,9 +26,9 @@
 .amarillo .fechaGrande { color: var(--amarillo-600); }
 .rojo .fechaGrande { color: var(--rojo-700); }
 
-.reservas { display: flex; flex-direction: column; gap: var(--esp-3); margin: 0; padding: 0; list-style: none; }
+.porRecoger { display: flex; flex-direction: column; gap: var(--esp-3); margin: 0; padding: 0; list-style: none; }
 
-.reservas li {
+.porRecoger li {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -36,7 +36,7 @@
   padding-bottom: var(--esp-3);
   border-bottom: 1px solid var(--borde);
 }
-.reservas li:last-child { padding-bottom: 0; border-bottom: 0; }
+.porRecoger li:last-child { padding-bottom: 0; border-bottom: 0; }
 
 .codigo { font-size: var(--texto-xs); font-weight: 600; color: var(--marron-600); letter-spacing: 0.04em; }
 

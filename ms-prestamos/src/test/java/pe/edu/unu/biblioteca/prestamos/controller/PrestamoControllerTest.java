@@ -11,13 +11,15 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
+import pe.edu.unu.biblioteca.prestamos.dto.RecojoResponse;
+import pe.edu.unu.biblioteca.prestamos.dto.SolicitudResponse;
 import pe.edu.unu.biblioteca.prestamos.exception.GlobalExceptionHandler;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.security.UsuarioActualProvider;
 import pe.edu.unu.biblioteca.prestamos.service.ConsultaService;
-import pe.edu.unu.biblioteca.prestamos.support.ContextoSeguridad;
 import pe.edu.unu.biblioteca.prestamos.service.PrestamoService;
+import pe.edu.unu.biblioteca.prestamos.support.ContextoSeguridad;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -36,7 +38,7 @@ class PrestamoControllerTest {
 
     MockMvc mvc;
 
-    static final String JSON_VALIDO = "{\"codigoUniversitario\":\"2021000002\",\"isbn\":\"9786071503145\"}";
+    static final String JSON_ISBN = "{\"isbn\":\"9780201633610\"}";
 
     @BeforeEach
     void setUp() {
@@ -54,54 +56,54 @@ class PrestamoControllerTest {
                 LocalDateTime.of(2026, 10, 10, 10, 0), LocalDate.of(2026, 10, 17), null, 0, "ACTIVO", null);
     }
 
-    @Test
-    void registrarPrestamoDevuelve201() throws Exception {
-        when(prestamoService.registrarPrestamo("2021000002", "9786071503145", 1)).thenReturn(comprobante());
+    // ---------- Solicitar (lector) ----------
 
-        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(post("/api/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+    @Test
+    void elLectorSolicitaYRecibe201ConElCodigoDeRecojo() throws Exception {   // CP-18
+        when(prestamoService.solicitar(3, "9780201633610")).thenReturn(new SolicitudResponse(5, "R-000005", 3,
+                "Design Patterns", "EST-02-A", LocalDateTime.of(2026, 10, 10, 10, 0),
+                LocalDateTime.of(2026, 10, 12, 10, 0), "SOLICITADO"));
+
+        ContextoSeguridad.autenticar(3, "DOCENTE");
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.preCodigo").value(100))
-                .andExpect(jsonPath("$.estado").value("ACTIVO"));
+                .andExpect(jsonPath("$.codigoRecojo").value("R-000005"))
+                .andExpect(jsonPath("$.estado").value("SOLICITADO"));
     }
 
     @Test
-    void codigoUniversitarioInvalidoDevuelve400ConElCampo() throws Exception {   // RNF03 + RNF04
+    void elBibliotecarioNoSolicita() throws Exception {   // ya no existe el préstamo directo en mostrador
         ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(post("/api/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"codigoUniversitario\":\"123\",\"isbn\":\"9786071503145\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
-                .andExpect(jsonPath("$.campos[0].campo").value("codigoUniversitario"));
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.codigo").value("SOLO_LECTOR"));
         verifyNoInteractions(prestamoService);
     }
 
     @Test
     void sinUsuarioAutenticadoDevuelve401() throws Exception {
-        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"));
     }
 
     @Test
-    void unAlumnoNoPuedeRegistrarPrestamos() throws Exception {
-        ContextoSeguridad.autenticar(2, "ALUMNO");
-        mvc.perform(post("/api/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
-                .andExpect(status().isForbidden());
+    void isbnInvalidoDevuelve400ConElCampo() throws Exception {   // RNF03 + RNF04
+        ContextoSeguridad.autenticar(3, "DOCENTE");
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content("{\"isbn\":\"97802\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.campos[0].campo").value("isbn"));
         verifyNoInteractions(prestamoService);
     }
 
     @Test
     void reglaIncumplidaDevuelve409() throws Exception {
-        when(prestamoService.registrarPrestamo(any(), any(), any()))
+        when(prestamoService.solicitar(any(), any()))
                 .thenThrow(new ReglaNegocioException("RN01", "El lector alcanzó el máximo de 3 préstamos simultáneos"));
 
-        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(post("/api/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+        ContextoSeguridad.autenticar(2, "ALUMNO");
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.codigo").value("RN01"));
@@ -109,13 +111,84 @@ class PrestamoControllerTest {
 
     @Test
     void servicioCaidoDevuelve503() throws Exception {   // CP-12
-        when(prestamoService.registrarPrestamo(any(), any(), any()))
+        when(prestamoService.solicitar(any(), any()))
                 .thenThrow(new ServicioNoDisponibleException("El servicio de libros no está disponible"));
 
-        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(post("/api/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON).content(JSON_VALIDO))
+        ContextoSeguridad.autenticar(2, "ALUMNO");
+        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
                 .andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void cancelarDevuelve204() throws Exception {
+        ContextoSeguridad.autenticar(3, "DOCENTE");
+        mvc.perform(patch("/api/prestamos/5/cancelar"))
+                .andExpect(status().isNoContent());
+        verify(prestamoService).cancelar(5, 3);
+    }
+
+    // ---------- Recojo y entrega (bibliotecario) ----------
+
+    @Test
+    void buscarConCodigoMalFormadoDevuelve400() throws Exception {
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(get("/api/prestamos/recojo/ABC"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("CODIGO_RECOJO_INVALIDO"));
+        verifyNoInteractions(prestamoService);
+    }
+
+    @Test
+    void elLectorNoBuscaPorCodigoDeRecojo() throws Exception {
+        ContextoSeguridad.autenticar(2, "ALUMNO");
+        mvc.perform(get("/api/prestamos/recojo/R-000001"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(prestamoService);
+    }
+
+    @Test
+    void buscarPorCodigoDevuelveLosDatosDelLector() throws Exception {
+        when(prestamoService.buscarPorCodigoRecojo("R-000001")).thenReturn(new RecojoResponse(1, "R-000001",
+                "SOLICITADO", LocalDateTime.of(2026, 10, 12, 10, 0), true, 2, "Ana", "Ríos", "2021000002",
+                "70000002", 6, "Domain-Driven Design", "EST-03-B"));
+
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(get("/api/prestamos/recojo/R-000001"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dni").value("70000002"))
+                .andExpect(jsonPath("$.vigente").value(true));
+    }
+
+    @Test
+    void entregaCorrectaDevuelve200() throws Exception {   // CP-21
+        when(prestamoService.entregar(100, "70000002", 1)).thenReturn(comprobante());
+
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(post("/api/prestamos/100/entrega")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"documento\":\"70000002\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACTIVO"));
+    }
+
+    @Test
+    void entregaConDocumentoQueNoCoincideDevuelve409() throws Exception {   // CP-20
+        when(prestamoService.entregar(eq(1), eq("12345678"), eq(1)))
+                .thenThrow(new ReglaNegocioException("RN10", "El documento presentado no coincide con el lector de la solicitud"));
+
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(post("/api/prestamos/1/entrega")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"documento\":\"12345678\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("RN10"));
+    }
+
+    @Test
+    void documentoConFormatoInvalidoDevuelve400() throws Exception {
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(post("/api/prestamos/1/entrega")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"documento\":\"1234567\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(prestamoService);
     }
 
     @Test
@@ -123,21 +196,23 @@ class PrestamoControllerTest {
         when(prestamoService.registrarDevolucion(100)).thenReturn(comprobante());
 
         ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(put("/api/prestamos/100/devolucion")
-                        )
+        mvc.perform(put("/api/prestamos/100/devolucion"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.preCodigo").value(100));
     }
 
+    // ---------- Consultas ----------
+
     @Test
     void elLectorConsultaSusPropiosPrestamos() throws Exception {
         when(consultaService.misPrestamos(2)).thenReturn(new MisPrestamosResponse(2, "Ana Ríos", "ALUMNO",
-                1, 3, 0, 0, null, List.of(), List.of(), List.of()));
+                1, 1, 3, 0, null, List.of(), List.of()));
 
         ContextoSeguridad.autenticar(2, "ALUMNO");
         mvc.perform(get("/api/prestamos/usuario/2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.limite").value(3));
+                .andExpect(jsonPath("$.limite").value(3))
+                .andExpect(jsonPath("$.solicitudesPendientes").value(1));
     }
 
     @Test
@@ -154,15 +229,13 @@ class PrestamoControllerTest {
         when(consultaService.vencidos()).thenReturn(List.of());
 
         ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(get("/api/prestamos/vencidos"))
-                .andExpect(status().isOk());
+        mvc.perform(get("/api/prestamos/vencidos")).andExpect(status().isOk());
     }
 
     @Test
     void reporteSinFechasDevuelve400() throws Exception {
         ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(get("/api/prestamos/reportes/mas-prestados")
-                        )
+        mvc.perform(get("/api/prestamos/reportes/mas-prestados"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("PARAMETRO_INVALIDO"));
     }
@@ -172,9 +245,7 @@ class PrestamoControllerTest {
         when(consultaService.masPrestados(LocalDate.of(2026, 8, 1), LocalDate.of(2026, 10, 31))).thenReturn(List.of());
 
         ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
-        mvc.perform(get("/api/prestamos/reportes/mas-prestados?desde=2026-08-01&hasta=2026-10-31")
-                        )
+        mvc.perform(get("/api/prestamos/reportes/mas-prestados?desde=2026-08-01&hasta=2026-10-31"))
                 .andExpect(status().isOk());
     }
-
 }

@@ -3,11 +3,11 @@ package pe.edu.unu.biblioteca.prestamos.dto;
 import java.time.LocalDateTime;
 
 // Lo que ve el bibliotecario para verificar la identidad antes de entregar (CU-12, RN10)
-public record ReservaDetalleResponse(
-        Integer resCodigo,
-        String numero,
+public record RecojoResponse(
+        Integer preCodigo,
+        String codigoRecojo,
         String estado,
-        LocalDateTime fechaLimite,
+        LocalDateTime fechaLimiteRecojo,
         boolean vigente,
         Integer usuCodigo,
         String nombres,

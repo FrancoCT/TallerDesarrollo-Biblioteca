@@ -19,7 +19,7 @@ export function errorIsbn(isbn: string): string | undefined {
 
 export const esCodigoUniversitario = (v: string) => /^\d{10}$/.test(v);
 export const esDni = (v: string) => /^\d{8}$/.test(v);
-export const esCodigoReserva = (v: string) => /^R-\d{6}$/.test(v);
+export const esCodigoRecojo = (v: string) => /^R-\d{6}$/.test(v);
 
 /** Solo dígitos, hasta n caracteres (para campos numéricos mientras se escribe) */
 export const soloDigitos = (v: string, n: number) => v.replace(/\D/g, '').slice(0, n);

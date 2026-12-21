@@ -13,7 +13,7 @@ public interface LibroClient {
     @GetMapping("/api/libros/isbn/{isbn}")
     LibroDto obtenerPorIsbn(@PathVariable("isbn") String isbn);
 
-    // Por LibCodigo (reservas, consultas, reporte y eventos)
+    // Por LibCodigo (entregas, consultas, reporte y eventos)
     @GetMapping("/api/libros/{id}")
     LibroDto obtenerPorId(@PathVariable("id") Integer libCodigo);
 

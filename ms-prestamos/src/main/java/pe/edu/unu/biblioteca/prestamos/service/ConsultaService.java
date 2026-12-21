@@ -12,7 +12,6 @@ import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
-import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
 import java.time.Clock;
@@ -28,34 +27,24 @@ public class ConsultaService {
 
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
-    private final ReservaRepository reservaRepository;
     private final LectorService lectores;   // copia local: no llama a ms-usuarios
     private final LibroGateway libroGateway;
     private final Clock clock;
 
-    // CU-03: préstamos, reservas, sanciones y resumen del lector
+    // CU-03: solicitudes, préstamos, sanciones y resumen del lector (una sola lista)
     public MisPrestamosResponse misPrestamos(Integer usuCodigo) {
         LectorDto lector = lectores.obtenerPorId(usuCodigo);
         LocalDate hoy = LocalDate.now(clock);
 
-        List<Prestamo> prestamos = prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(usuCodigo);
-        List<Reserva> reservas = reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(usuCodigo);
+        List<Prestamo> prestamos = prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(usuCodigo);
         List<Sancion> sanciones = sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(usuCodigo);
+        Map<Integer, String> titulos = titulos(prestamos.stream().map(Prestamo::getLibCodigo).toList());
 
-        Set<Integer> libros = new HashSet<>();
-        prestamos.forEach(p -> libros.add(p.getLibCodigo()));
-        reservas.forEach(r -> libros.add(r.getLibCodigo()));
-        Map<Integer, String> titulos = titulos(libros);
-
-        List<MisPrestamosResponse.PrestamoItem> itemsPrestamo = prestamos.stream()
-                .map(p -> new MisPrestamosResponse.PrestamoItem(p.getCodigo(), p.getLibCodigo(),
-                        titulos.get(p.getLibCodigo()), p.getFechaPrestamo(), p.getFechaVencimiento(),
-                        p.getFechaDevolucion(), p.getDiasRetraso().intValue(), p.getEstado().name(),
-                        esVencido(p, hoy)))
-                .toList();
-        List<MisPrestamosResponse.ReservaItem> itemsReserva = reservas.stream()
-                .map(r -> new MisPrestamosResponse.ReservaItem(r.getCodigo(), r.getNumero(), r.getLibCodigo(),
-                        titulos.get(r.getLibCodigo()), r.getFechaReserva(), r.getFechaLimite(), r.getEstado().name()))
+        List<MisPrestamosResponse.PrestamoItem> items = prestamos.stream()
+                .map(p -> new MisPrestamosResponse.PrestamoItem(p.getCodigo(), p.getCodigoRecojo(), p.getLibCodigo(),
+                        titulos.get(p.getLibCodigo()), p.getEstado().name(), p.getFechaSolicitud(),
+                        p.getFechaLimiteRecojo(), p.getFechaPrestamo(), p.getFechaVencimiento(),
+                        p.getFechaDevolucion(), p.getDiasRetraso().intValue(), esVencido(p, hoy)))
                 .toList();
         List<MisPrestamosResponse.SancionItem> itemsSancion = sanciones.stream()
                 .map(s -> new MisPrestamosResponse.SancionItem(s.getCodigo(),
@@ -63,9 +52,9 @@ public class ConsultaService {
                         s.getFechaInicio(), s.getFechaFin(), s.getMotivo(), s.getFechaFin().isAfter(hoy)))
                 .toList();
 
-        long activos = prestamos.stream().filter(p -> p.getEstado() == EstadoPrestamo.ACTIVO).count();
+        long activos = contar(prestamos, EstadoPrestamo.ACTIVO);
+        long pendientes = contar(prestamos, EstadoPrestamo.SOLICITADO);
         long vencidos = prestamos.stream().filter(p -> esVencido(p, hoy)).count();
-        long pendientes = reservas.stream().filter(r -> r.getEstado() == EstadoReserva.PENDIENTE).count();
         LocalDate habilitadoDesde = sanciones.stream()
                 .map(Sancion::getFechaFin)
                 .filter(fin -> fin.isAfter(hoy))
@@ -73,18 +62,8 @@ public class ConsultaService {
                 .orElse(null);
 
         return new MisPrestamosResponse(lector.usuCodigo(), lector.nombres() + " " + lector.apellidos(),
-                lector.tipo(), activos, ReglasPrestamo.limitePrestamos(lector), pendientes, vencidos,
-                habilitadoDesde, itemsPrestamo, itemsReserva, itemsSancion);
-    }
-
-    // Mis reservas (lector)
-    public List<MisPrestamosResponse.ReservaItem> misReservas(Integer usuCodigo) {
-        List<Reserva> reservas = reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(usuCodigo);
-        Map<Integer, String> titulos = titulos(reservas.stream().map(Reserva::getLibCodigo).toList());
-        return reservas.stream()
-                .map(r -> new MisPrestamosResponse.ReservaItem(r.getCodigo(), r.getNumero(), r.getLibCodigo(),
-                        titulos.get(r.getLibCodigo()), r.getFechaReserva(), r.getFechaLimite(), r.getEstado().name()))
-                .toList();
+                lector.tipo(), activos, pendientes, ReglasPrestamo.limitePrestamos(lector), vencidos,
+                habilitadoDesde, items, itemsSancion);
     }
 
     // CU-08: préstamos activos vencidos, el de mayor atraso primero
@@ -116,6 +95,10 @@ public class ConsultaService {
         return filas.stream()
                 .map(f -> new LibroMasPrestadoResponse(f.getLibCodigo(), titulos.get(f.getLibCodigo()), f.getVeces()))
                 .toList();
+    }
+
+    private long contar(List<Prestamo> prestamos, EstadoPrestamo estado) {
+        return prestamos.stream().filter(p -> p.getEstado() == estado).count();
     }
 
     private boolean esVencido(Prestamo p, LocalDate hoy) {

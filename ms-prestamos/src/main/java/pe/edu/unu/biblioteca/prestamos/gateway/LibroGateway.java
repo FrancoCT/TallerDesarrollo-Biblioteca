@@ -50,7 +50,7 @@ public class LibroGateway {
         actualizar(libCodigo, StockRequest.descontar());
     }
 
-    // Repone 1 unidad (devolución, cancelación, vencimiento de reserva o compensación)
+    // Repone 1 unidad (devolución, cancelación, solicitud no recogida o compensación)
     public void reponerStock(Integer libCodigo) {
         actualizar(libCodigo, StockRequest.reponer());
     }

@@ -60,14 +60,14 @@ class PlantillaCorreoTest {
     @Test
     void reservaRegistrada() {
         PlantillaCorreo.Correo c = plantilla.armar(TipoEvento.RESERVA_REGISTRADA, evento(TipoEvento.RESERVA_REGISTRADA, null));
-        assertThat(c.asunto()).isEqualTo("Reserva R-000007 registrada");
-        assertThat(c.mensaje()).contains("carné o DNI hasta el 01/11/2026 16:30");
+        assertThat(c.asunto()).isEqualTo("Solicitud R-000007 registrada");
+        assertThat(c.mensaje()).contains("hasta el 01/11/2026 16:30 mostrando el código R-000007 y tu carné o DNI");
     }
 
     @Test
     void reservaVencida() {
         PlantillaCorreo.Correo c = plantilla.armar(TipoEvento.RESERVA_VENCIDA, evento(TipoEvento.RESERVA_VENCIDA, null));
-        assertThat(c.asunto()).isEqualTo("Tu reserva R-000007 venció");
+        assertThat(c.asunto()).isEqualTo("Tu solicitud R-000007 venció");
         assertThat(c.mensaje()).contains("no recogiste \"Clean Code\" a tiempo; el ejemplar fue liberado.");
     }
 

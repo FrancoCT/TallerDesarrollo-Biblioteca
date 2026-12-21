@@ -94,7 +94,7 @@
 }
 .ubicacion svg { width: 14px; height: 14px; }
 
-.reservar { align-self: flex-start; }
+.solicitar { align-self: flex-start; }
 
 .plazo {
   display: flex;

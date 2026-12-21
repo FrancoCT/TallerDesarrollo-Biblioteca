@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BookMarked, Bookmark, CalendarClock, Library, RotateCcw } from 'lucide-react';
+import { BookMarked, CalendarClock, Clock, Library, RotateCcw } from 'lucide-react';
 import { obtenerMisPrestamos } from '../api/servicios';
 import type { PrestamoItem } from '../api/tipos';
 import { useSesion } from '../auth/AuthContext';
@@ -17,14 +17,14 @@ function textoVencimiento(dias: number): string {
   return `Vence en ${dias} días`;
 }
 
-function ProximoVencimiento({ prestamo }: { prestamo: PrestamoItem }) {
-  const dias = diasHasta(prestamo.fechaVencimiento);
+function ProximoVencimiento({ prestamo, vence }: { prestamo: PrestamoItem; vence: string }) {
+  const dias = diasHasta(vence);
   // Rojo si ya venció; amarillo si vence en 2 días o menos; verde si hay tiempo
   const tono = prestamo.vencido || dias < 0 ? 'rojo' : dias <= DIAS_VENCE_PRONTO ? 'amarillo' : 'verde';
   return (
     <div className={`${estilos.vencimiento} ${estilos[tono]}`}>
       <p className={estilos.libro}>{prestamo.titulo}</p>
-      <p className={estilos.fechaGrande}>{fecha(prestamo.fechaVencimiento)}</p>
+      <p className={estilos.fechaGrande}>{fecha(vence)}</p>
       <Insignia tono={tono}>{textoVencimiento(dias)}</Insignia>
     </div>
   );
@@ -35,9 +35,9 @@ export default function Inicio() {
   const { datos, error, cargando, recargar } = useCarga(() => obtenerMisPrestamos(usuario.usuCodigo), [usuario.usuCodigo]);
 
   const activos = datos?.prestamos.filter((p) => p.estado === 'ACTIVO') ?? [];
-  const proximo = [...activos].sort((a, b) => a.fechaVencimiento.localeCompare(b.fechaVencimiento))[0];
+  const proximo = [...activos].sort((a, b) => (a.fechaVencimiento ?? '').localeCompare(b.fechaVencimiento ?? ''))[0];
   const vencidos = activos.filter((p) => p.vencido).length;
-  const pendientes = datos?.reservas.filter((r) => r.estado === 'PENDIENTE') ?? [];
+  const porRecoger = datos?.prestamos.filter((p) => p.estado === 'SOLICITADO') ?? [];
   const sancion = datos?.sanciones.find((s) => s.vigente);
 
   return (
@@ -75,7 +75,10 @@ export default function Inicio() {
                 {datos.prestamosActivos}
                 <span className={estilos.deTotal}> de {datos.limite}</span>
               </p>
-              <p className="texto-secundario">Puedes tener hasta {plural(datos.limite, 'libro', 'libros')} a la vez.</p>
+              <p className="texto-secundario">
+                Puedes tener hasta {plural(datos.limite, 'libro', 'libros')} a la vez
+                {datos.solicitudesPendientes > 0 && <>, contando {plural(datos.solicitudesPendientes, 'libro por recoger', 'libros por recoger')}</>}.
+              </p>
               {/* CU-03 paso 4: el resumen también indica los préstamos vencidos */}
               {vencidos > 0 ? (
                 <Insignia tono="rojo">{plural(vencidos, 'préstamo vencido', 'préstamos vencidos')}</Insignia>
@@ -86,32 +89,32 @@ export default function Inicio() {
             </Tarjeta>
 
             <Tarjeta titulo="Próximo vencimiento" icono={<CalendarClock />}>
-              {proximo ? (
-                <ProximoVencimiento prestamo={proximo} />
+              {proximo?.fechaVencimiento ? (
+                <ProximoVencimiento prestamo={proximo} vence={proximo.fechaVencimiento} />
               ) : (
                 <EstadoVacio sencillo icono={<CalendarClock />} titulo="Sin vencimientos" mensaje="No tienes préstamos activos." />
               )}
             </Tarjeta>
 
-            <Tarjeta titulo="Reservas pendientes" icono={<Bookmark />}>
-              {pendientes.length > 0 ? (
+            <Tarjeta titulo="Por recoger" icono={<Clock />}>
+              {porRecoger.length > 0 ? (
                 <>
-                  <ul className={estilos.reservas}>
-                    {pendientes.map((r) => (
-                      <li key={r.resCodigo}>
-                        <span className={estilos.codigo}>{r.numero}</span>
-                        <span className={estilos.libro}>{r.titulo}</span>
-                        <Insignia tono="amarillo">Recoger hasta el {fechaHora(r.fechaLimite)}</Insignia>
+                  <ul className={estilos.porRecoger}>
+                    {porRecoger.map((p) => (
+                      <li key={p.preCodigo}>
+                        <span className={estilos.codigo}>{p.codigoRecojo}</span>
+                        <span className={estilos.libro}>{p.titulo}</span>
+                        {p.fechaLimiteRecojo && <Insignia tono="amarillo">Recoger hasta el {fechaHora(p.fechaLimiteRecojo)}</Insignia>}
                       </li>
                     ))}
                   </ul>
-                  <Link to="/mis-reservas" className={estilos.enlace}>Ver mis reservas</Link>
+                  <Link to="/mis-prestamos" className={estilos.enlace}>Ver mis préstamos</Link>
                 </>
               ) : (
                 <EstadoVacio
                   sencillo
-                  icono={<Bookmark />}
-                  titulo="Sin reservas pendientes"
+                  icono={<Clock />}
+                  titulo="Nada por recoger"
                   accion={<Boton variante="secundario" tamano="sm" a="/catalogo" icono={<Library aria-hidden="true" />}>Ir al catálogo</Boton>}
                 />
               )}

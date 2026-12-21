@@ -2,8 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, MapPin, RotateCcw, Search, SearchX } from 'lucide-react';
 import { mensajeDe } from '../api/cliente';
-import { buscarLibros, listarCategorias, reservar } from '../api/servicios';
-import type { LibroCatalogo, ReservaCreada } from '../api/tipos';
+import { buscarLibros, listarCategorias, solicitarLibro } from '../api/servicios';
+import type { LibroCatalogo, SolicitudCreada } from '../api/tipos';
 import Portada from '../components/Portada';
 import { Alerta, Boton, CampoTexto, Cargando, EstadoVacio, Insignia, Modal, Paginacion } from '../components/ui';
 import { fechaHora, plural } from '../utils/formato';
@@ -11,10 +11,10 @@ import { useCarga } from '../utils/useCarga';
 import estilos from './Catalogo.module.css';
 
 const MINIMO_BUSQUEDA = 3;
-/** RN09: plazo para recoger una reserva (HORAS_PARA_RECOGER en ms-prestamos) */
+/** RN09: plazo para recoger un libro solicitado (HORAS_PARA_RECOGER en ms-prestamos) */
 const HORAS_PARA_RECOGER = 48;
 
-function TarjetaLibro({ libro, alReservar }: { libro: LibroCatalogo; alReservar: (l: LibroCatalogo) => void }) {
+function TarjetaLibro({ libro, alSolicitar }: { libro: LibroCatalogo; alSolicitar: (l: LibroCatalogo) => void }) {
   const hayStock = libro.stockDisponible > 0;
   return (
     <article className={estilos.libro}>
@@ -44,12 +44,12 @@ function TarjetaLibro({ libro, alReservar }: { libro: LibroCatalogo; alReservar:
             <Boton
               variante="secundario"
               tamano="sm"
-              className={estilos.reservar}
+              className={estilos.solicitar}
               icono={<Bookmark aria-hidden="true" />}
-              onClick={() => alReservar(libro)}
-              aria-label={`Reservar ${libro.titulo}`}
+              onClick={() => alSolicitar(libro)}
+              aria-label={`Solicitar ${libro.titulo}`}
             >
-              Reservar
+              Solicitar
             </Boton>
           )}
         </div>
@@ -67,11 +67,11 @@ export default function Catalogo() {
   const [texto, setTexto] = useState(q);
   const [errorBusqueda, setErrorBusqueda] = useState<string | undefined>();
 
-  // Reserva en curso
+  // Solicitud en curso
   const [elegido, setElegido] = useState<LibroCatalogo | null>(null);
-  const [reservando, setReservando] = useState(false);
-  const [errorReserva, setErrorReserva] = useState<string | null>(null);
-  const [reserva, setReserva] = useState<ReservaCreada | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [errorSolicitud, setErrorSolicitud] = useState<string | null>(null);
+  const [solicitud, setSolicitud] = useState<SolicitudCreada | null>(null);
 
   const categorias = useCarga(listarCategorias, []);
   const libros = useCarga(() => buscarLibros(q, categoria, pagina), [q, categoria, pagina]);
@@ -101,27 +101,27 @@ export default function Catalogo() {
     cambiar({ q: limpio });
   }
 
-  function abrirReserva(libro: LibroCatalogo) {
+  function abrirSolicitud(libro: LibroCatalogo) {
     setElegido(libro);
-    setReserva(null);
-    setErrorReserva(null);
+    setSolicitud(null);
+    setErrorSolicitud(null);
   }
 
-  function cerrarReserva() {
+  function cerrarSolicitud() {
     setElegido(null);
-    if (reserva) libros.recargar(); // el stock cambió
+    if (solicitud) libros.recargar(); // el stock cambió
   }
 
-  async function confirmarReserva() {
+  async function confirmarSolicitud() {
     if (!elegido) return;
-    setReservando(true);
-    setErrorReserva(null);
+    setEnviando(true);
+    setErrorSolicitud(null);
     try {
-      setReserva(await reservar(elegido.isbn));
+      setSolicitud(await solicitarLibro(elegido.isbn));
     } catch (e) {
-      setErrorReserva(mensajeDe(e));
+      setErrorSolicitud(mensajeDe(e));
     } finally {
-      setReservando(false);
+      setEnviando(false);
     }
   }
 
@@ -201,7 +201,7 @@ export default function Catalogo() {
           ) : (
             <div className={estilos.resultados}>
               {resultado.contenido.map((l) => (
-                <TarjetaLibro key={l.libCodigo} libro={l} alReservar={abrirReserva} />
+                <TarjetaLibro key={l.libCodigo} libro={l} alSolicitar={abrirSolicitud} />
               ))}
             </div>
           )}
@@ -212,28 +212,28 @@ export default function Catalogo() {
 
       <Modal
         abierto={elegido !== null}
-        titulo={reserva ? 'Reserva registrada' : 'Confirmar reserva'}
-        icono={reserva ? <BookmarkCheck /> : <Bookmark />}
-        alCerrar={cerrarReserva}
-        bloqueado={reservando}
+        titulo={solicitud ? 'Solicitud registrada' : 'Solicitar libro'}
+        icono={solicitud ? <BookmarkCheck /> : <Bookmark />}
+        alCerrar={cerrarSolicitud}
+        bloqueado={enviando}
         acciones={
-          reserva ? (
+          solicitud ? (
             <>
-              <Boton variante="secundario" onClick={cerrarReserva}>Seguir buscando</Boton>
-              <Boton a="/mis-reservas">Ver mis reservas</Boton>
+              <Boton variante="secundario" onClick={cerrarSolicitud}>Seguir buscando</Boton>
+              <Boton a="/mis-prestamos">Ver mis préstamos</Boton>
             </>
           ) : (
             <>
-              <Boton variante="secundario" onClick={cerrarReserva} disabled={reservando}>Cancelar</Boton>
-              <Boton onClick={confirmarReserva} cargando={reservando}>{reservando ? 'Reservando…' : 'Confirmar reserva'}</Boton>
+              <Boton variante="secundario" onClick={cerrarSolicitud} disabled={enviando}>Cancelar</Boton>
+              <Boton onClick={confirmarSolicitud} cargando={enviando}>{enviando ? 'Solicitando…' : 'Confirmar solicitud'}</Boton>
             </>
           )
         }
       >
-        {elegido && !reserva && (
+        {elegido && !solicitud && (
           <>
             <p>
-              Vas a reservar <strong>{elegido.titulo}</strong> de {elegido.autor}.
+              Vas a solicitar <strong>{elegido.titulo}</strong> de {elegido.autor}. Apartamos un ejemplar para ti.
             </p>
             <div className={estilos.plazo}>
               <p>Tendrás <strong>{HORAS_PARA_RECOGER} horas</strong> para recogerlo en la biblioteca.</p>
@@ -241,25 +241,27 @@ export default function Catalogo() {
                 <MapPin aria-hidden="true" /> Ubicación: {elegido.ubicacion}
               </p>
             </div>
-            <p className="texto-secundario">Si no lo recoges a tiempo, la reserva vence y el ejemplar vuelve al catálogo.</p>
-            {errorReserva && <Alerta tipo="error" titulo="No se pudo reservar">{errorReserva}</Alerta>}
+            <p className="texto-secundario">
+              El plazo del préstamo empieza cuando lo recoges. Si no lo recoges a tiempo, el ejemplar vuelve al catálogo.
+            </p>
+            {errorSolicitud && <Alerta tipo="error" titulo="No se pudo solicitar">{errorSolicitud}</Alerta>}
           </>
         )}
-        {reserva && (
+        {solicitud && (
           <>
-            <Alerta tipo="exito" titulo={`Código de reserva ${reserva.numero}`}>
-              Presenta este código en el mostrador para recoger tu libro.
+            <Alerta tipo="exito" titulo={`Código de recojo ${solicitud.codigoRecojo}`}>
+              Muestra este código y tu carné o DNI en el mostrador para recoger tu libro.
             </Alerta>
             <dl className={estilos.detalle}>
               <dt>Libro</dt>
-              <dd>{reserva.tituloLibro}</dd>
+              <dd>{solicitud.tituloLibro}</dd>
               <dt>Recoger hasta</dt>
-              <dd><strong>{fechaHora(reserva.fechaLimite)}</strong></dd>
+              <dd><strong>{fechaHora(solicitud.fechaLimiteRecojo)}</strong></dd>
               <dt>Ubicación</dt>
-              <dd>{reserva.ubicacion}</dd>
+              <dd>{solicitud.ubicacion}</dd>
             </dl>
             <p className="texto-secundario">
-              También la verás en <Link to="/mis-reservas">Mis reservas</Link>.
+              También lo verás en <Link to="/mis-prestamos">Mis préstamos</Link>, pestaña «Por recoger».
             </p>
           </>
         )}

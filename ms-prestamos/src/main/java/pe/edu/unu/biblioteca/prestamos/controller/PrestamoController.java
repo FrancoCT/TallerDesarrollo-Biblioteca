@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.unu.biblioteca.prestamos.dto.*;
+import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.prestamos.security.UsuarioActual;
 import pe.edu.unu.biblioteca.prestamos.security.UsuarioActualProvider;
 import pe.edu.unu.biblioteca.prestamos.service.ConsultaService;
@@ -24,13 +25,36 @@ public class PrestamoController {
     private final ConsultaService consultaService;
     private final UsuarioActualProvider usuarioActual;
 
-    // CU-06
+    // CU-11: el lector solicita el libro desde el portal (sin pasar por el bibliotecario)
     @PostMapping
-    public ResponseEntity<PrestamoResponse> registrar(@Valid @RequestBody PrestamoRequest request) {
+    public ResponseEntity<SolicitudResponse> solicitar(@Valid @RequestBody SolicitudRequest request) {
+        UsuarioActual lector = usuarioActual.requerirLector();
+        return ResponseEntity.status(HttpStatus.CREATED).body(prestamoService.solicitar(lector.usuCodigo(), request.isbn()));
+    }
+
+    // El lector cancela una solicitud que aún no recogió
+    @PatchMapping("/{id}/cancelar")
+    public ResponseEntity<Void> cancelar(@PathVariable Integer id) {
+        UsuarioActual lector = usuarioActual.requerirLector();
+        prestamoService.cancelar(id, lector.usuCodigo());
+        return ResponseEntity.noContent().build();
+    }
+
+    // CU-12 (pasos 1–3): el bibliotecario busca la solicitud por el código que muestra el lector
+    @GetMapping("/recojo/{codigo}")
+    public RecojoResponse buscarPorCodigoRecojo(@PathVariable String codigo) {
+        usuarioActual.requerirBibliotecario();
+        if (!codigo.matches("R-\\d{6}")) {
+            throw new DatoInvalidoException("CODIGO_RECOJO_INVALIDO", "El código de recojo debe tener el formato R-000123");
+        }
+        return prestamoService.buscarPorCodigoRecojo(codigo);
+    }
+
+    // CU-12: entrega con verificación de identidad (RN10); desde aquí corre el plazo del préstamo
+    @PostMapping("/{id}/entrega")
+    public PrestamoResponse entregar(@PathVariable Integer id, @Valid @RequestBody EntregaRequest request) {
         UsuarioActual bibliotecario = usuarioActual.requerirBibliotecario();
-        PrestamoResponse r = prestamoService.registrarPrestamo(request.codigoUniversitario(), request.isbn(),
-                bibliotecario.usuCodigo());
-        return ResponseEntity.status(HttpStatus.CREATED).body(r);
+        return prestamoService.entregar(id, request.documento(), bibliotecario.usuCodigo());
     }
 
     // CU-07

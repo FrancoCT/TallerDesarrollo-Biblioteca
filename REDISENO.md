@@ -34,7 +34,7 @@ Usuarios y préstamos dependían **el uno del otro**: una dependencia circular.
 | 1 | ms-usuarios publica eventos `usuario.*`; ms-prestamos guarda la copia local `Lector` y deja de llamar a ms-usuarios | ✅ |
 | 2 | ms-usuarios deja de llamar a ms-prestamos (RN08) | ✅ |
 | 3 | Registro por cuenta propia validado contra el padrón + verificación por correo institucional | ✅ |
-| 4 | Reserva y préstamo se unen en un solo flujo de autoservicio | pendiente |
+| 4 | Reserva y préstamo se unen en un solo flujo de autoservicio | ✅ |
 | 5 | Copia local de libros en ms-prestamos; se quita el `PATCH /stock` | pendiente |
 | 6 | Portal y prueba de apagado de cada servicio | pendiente |
 
@@ -163,3 +163,62 @@ Datos de prueba de los padrones (aún sin cuenta):
 | 2016000106 | 71000106 | Julia Paredes Ramos | personal, ADMINISTRATIVO | 409 `SOLO_LECTORES` |
 
 Los códigos se leen en Mailpit: <http://localhost:8025>.
+
+## Fase 4: un solo flujo de autoservicio (solicitud → recojo → devolución)
+
+Antes había dos caminos para el mismo préstamo: la **reserva** del lector (CU-11 y CU-12, tabla `Reserva`) y
+el **préstamo directo** del bibliotecario en el mostrador (CU-06). Ahora todo préstamo empieza con el lector:
+
+```
+lector solicita en el portal ──► SOLICITADO ──(muestra el código R-000123 y su DNI)──► ACTIVO ──► DEVUELTO
+                                    │                                                      └──► DEVUELTO_CON_RETRASO
+                                    ├── el lector cancela ──► CANCELADO
+                                    └── pasan 48 h sin recoger ──► EXPIRADO (tarea cada hora)
+```
+
+- **Se elimina CU-06** (préstamo directo): el bibliotecario ya no decide qué presta. Solo **entrega** lo que el
+  lector pidió y **recibe** devoluciones.
+- **CU-11 y CU-12 se funden** en una sola tabla `Prestamo` con estados `SOLICITADO`, `ACTIVO`, `DEVUELTO`,
+  `DEVUELTO_CON_RETRASO`, `CANCELADO` y `EXPIRADO`. Desaparecen `Reserva`, `ReservaService`, `ReservaController`
+  y `/api/reservas`.
+- El **plazo del préstamo (RN02) empieza al recoger**, no al solicitar.
+- RN01 cuenta `SOLICITADO + ACTIVO`; RN06 no deja repetir un libro en esos dos estados (índice único
+  `uk_pre_en_curso_lector_libro`).
+- El stock se descuenta **al solicitar** y se repone al cancelar, al expirar o al devolver.
+
+Endpoints de ms-prestamos:
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /api/prestamos` `{isbn}` | lector | solicita; 201 con `codigoRecojo` y `fechaLimiteRecojo` |
+| `PATCH /api/prestamos/{id}/cancelar` | lector (dueño) | cancela mientras está `SOLICITADO` |
+| `GET /api/prestamos/recojo/{R-000123}` | bibliotecario | datos del lector y del libro para verificar identidad |
+| `POST /api/prestamos/{id}/entrega` `{documento}` | bibliotecario | DNI o código del lector (RN10) → `ACTIVO` |
+| `PUT /api/prestamos/{id}/devolucion` | bibliotecario | sin cambios (RN07) |
+| `GET /api/prestamos/usuario/{id}` | lector / bibliotecario | una sola lista + `solicitudesPendientes` |
+
+**Migración `V4`:** las reservas existentes se convierten en filas de `Prestamo` (PENDIENTE → `SOLICITADO`,
+CANCELADA → `CANCELADO`, VENCIDA → `EXPIRADO`); las ENTREGADAS ponen su código en el préstamo que ya tenían.
+Después se borra la tabla `Reserva`. Se probó primero sobre una base de prueba y luego sobre la de Docker.
+
+**ms-notificaciones no cambia de contrato:** la solicitud sigue viajando como `reserva.registrada` /
+`reserva.vencida` con `resNumero` = código de recojo. Solo cambió el texto del correo ("Solicitud R-000123
+registrada").
+
+**Portal:** el catálogo dice "Solicitar"; "Mis reservas" se une a "Mis préstamos" (pestañas *Por recoger*,
+*Activos* e *Historial*); el mostrador pierde "Registrar préstamo" y su búsqueda principal es por código de
+recojo.
+
+Prueba en vivo (por nginx `:8080`):
+
+| Paso | Resultado |
+|---|---|
+| Rosa (bibliotecaria) hace `POST /api/prestamos` | 403 |
+| Luis solicita *Effective Java* | 201 `R-000005`, stock 2 → 1, correo "Solicitud R-000005 registrada" |
+| Luis lo vuelve a solicitar | 409 RN06 |
+| Rosa entrega con un DNI ajeno / con el de Luis | 409 RN10 / 200 `ACTIVO`, vence en 14 días, stock sin cambio |
+| Rosa registra la devolución | 200 `DEVUELTO`, stock 1 → 2 |
+| Ana intenta cancelar una solicitud de Luis | 403 `PRESTAMO_AJENO` |
+| Luis cancela su solicitud | 204, stock repuesto |
+| Tarea de vencimiento (cron cada 15 s solo para la prueba) | `R-000002` → `EXPIRADO`, stock repuesto, correo "Tu solicitud R-000002 venció" |
+| ms-notificaciones apagado, Ana solicita | 201; el correo llegó ~15 s después de volver a encenderlo |

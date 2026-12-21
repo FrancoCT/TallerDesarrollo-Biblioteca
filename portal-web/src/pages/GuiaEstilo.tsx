@@ -19,7 +19,7 @@ const PALETA = [
   { token: '--verde-100', hex: '#DCEFE3', uso: 'Insignias Disponible / Activo, fondos de sección', texto: '--verde-900', contraste: '8,1:1' },
   { token: '--verde-50', hex: '#F3F9F5', uso: 'Fondo general de la aplicación', texto: '--negro', contraste: '15,6:1' },
   { token: '--blanco', hex: '#FFFFFF', uso: 'Tarjetas, barra lateral, formularios', texto: '--negro', contraste: '16,7:1' },
-  { token: '--amarillo-200', hex: '#F7E7A6', uso: 'Avisos: vence pronto, reserva pendiente', texto: '--amarillo-600', contraste: '5,0:1' },
+  { token: '--amarillo-200', hex: '#F7E7A6', uso: 'Avisos: vence pronto, libro por recoger', texto: '--amarillo-600', contraste: '5,0:1' },
   { token: '--amarillo-600', hex: '#7A5C00', uso: 'Texto o icono sobre amarillo (afinado desde #B8860B)', texto: '--blanco', contraste: '6,3:1' },
   { token: '--marron-100', hex: '#EFE4D6', uso: 'Ubicación, etiquetas, estado Devuelto', texto: '--marron-600', contraste: '5,2:1' },
   { token: '--marron-600', hex: '#7A5634', uso: 'Botón terciario, acentos, iconos de libro', texto: '--blanco', contraste: '6,5:1' },
@@ -31,16 +31,16 @@ const PALETA = [
 ];
 
 const PRESTAMOS_EJEMPLO: PrestamoItem[] = [
-  { preCodigo: 1, libCodigo: 2, titulo: 'Clean Code', fechaPrestamo: '2026-10-28T10:00:00', fechaVencimiento: '2026-11-20', fechaDevolucion: null, diasRetraso: 0, estado: 'ACTIVO', vencido: false },
-  { preCodigo: 2, libCodigo: 5, titulo: 'The Clean Coder', fechaPrestamo: '2026-10-20T09:30:00', fechaVencimiento: '2026-10-31', fechaDevolucion: null, diasRetraso: 0, estado: 'ACTIVO', vencido: false },
-  { preCodigo: 3, libCodigo: 3, titulo: 'Refactoring', fechaPrestamo: '2026-10-10T16:00:00', fechaVencimiento: '2026-10-17', fechaDevolucion: null, diasRetraso: 0, estado: 'ACTIVO', vencido: true },
-  { preCodigo: 4, libCodigo: 4, titulo: 'Domain-Driven Design', fechaPrestamo: '2026-09-01T11:00:00', fechaVencimiento: '2026-09-08', fechaDevolucion: '2026-09-07T12:00:00', diasRetraso: 0, estado: 'DEVUELTO', vencido: false },
+  { preCodigo: 1, codigoRecojo: 'R-000011', libCodigo: 2, titulo: 'Clean Code', estado: 'ACTIVO', fechaSolicitud: '2026-10-27T18:00:00', fechaLimiteRecojo: '2026-10-29T18:00:00', fechaPrestamo: '2026-10-28T10:00:00', fechaVencimiento: '2026-11-20', fechaDevolucion: null, diasRetraso: 0, vencido: false },
+  { preCodigo: 2, codigoRecojo: 'R-000012', libCodigo: 5, titulo: 'The Clean Coder', estado: 'ACTIVO', fechaSolicitud: '2026-10-19T12:00:00', fechaLimiteRecojo: '2026-10-21T12:00:00', fechaPrestamo: '2026-10-20T09:30:00', fechaVencimiento: '2026-10-31', fechaDevolucion: null, diasRetraso: 0, vencido: false },
+  { preCodigo: 3, codigoRecojo: 'R-000013', libCodigo: 3, titulo: 'Refactoring', estado: 'ACTIVO', fechaSolicitud: '2026-10-09T08:00:00', fechaLimiteRecojo: '2026-10-11T08:00:00', fechaPrestamo: '2026-10-10T16:00:00', fechaVencimiento: '2026-10-17', fechaDevolucion: null, diasRetraso: 0, vencido: true },
+  { preCodigo: 4, codigoRecojo: null, libCodigo: 4, titulo: 'Domain-Driven Design', estado: 'DEVUELTO', fechaSolicitud: '2026-09-01T11:00:00', fechaLimiteRecojo: null, fechaPrestamo: '2026-09-01T11:00:00', fechaVencimiento: '2026-09-08', fechaDevolucion: '2026-09-07T12:00:00', diasRetraso: 0, vencido: false },
 ];
 
 const COLUMNAS: Columna<PrestamoItem>[] = [
   { clave: 'libro', titulo: 'Libro', celda: (p) => p.titulo, principal: true },
-  { clave: 'prestamo', titulo: 'Fecha de préstamo', celda: (p) => fecha(p.fechaPrestamo) },
-  { clave: 'vencimiento', titulo: 'Vencimiento', celda: (p) => fecha(p.fechaVencimiento) },
+  { clave: 'prestamo', titulo: 'Fecha de préstamo', celda: (p) => (p.fechaPrestamo ? fecha(p.fechaPrestamo) : '—') },
+  { clave: 'vencimiento', titulo: 'Vencimiento', celda: (p) => (p.fechaVencimiento ? fecha(p.fechaVencimiento) : '—') },
   { clave: 'estado', titulo: 'Estado', celda: (p) => <InsigniaPrestamo prestamo={p} /> },
 ];
 
@@ -99,7 +99,7 @@ export default function GuiaEstilo() {
             <p className={estilos.muestraTitulo1}>Lora · Título de página</p>
             <h2>Lora · Título de sección</h2>
             <h3>Lora · Título de tarjeta</h3>
-            <p>Inter · Texto normal. Consulta el catálogo, reserva libros y revisa tus préstamos desde cualquier lugar.</p>
+            <p>Inter · Texto normal. Consulta el catálogo, solicita libros y revisa tus préstamos desde cualquier lugar.</p>
             <p className="texto-secundario">Inter · Texto secundario para fechas, ayudas y descripciones.</p>
             <p><a href="#tipografia">Enlace de ejemplo</a></p>
           </div>
@@ -152,7 +152,7 @@ export default function GuiaEstilo() {
 
       <Seccion titulo="Alertas">
         <div className={estilos.columna}>
-          <Alerta tipo="exito" titulo="Reserva registrada">Recoge tu libro antes del 01/11/2026 04:30 p. m.</Alerta>
+          <Alerta tipo="exito" titulo="Solicitud registrada">Recoge tu libro antes del 01/11/2026 04:30 p. m.</Alerta>
           <Alerta tipo="aviso" titulo="Tienes una sanción activa">Podrás pedir préstamos nuevamente desde el 02/11/2026.</Alerta>
           <Alerta tipo="error" titulo="No pudimos ingresar">Correo o contraseña incorrectos.</Alerta>
           <Alerta tipo="info">Servicio no disponible, intente nuevamente en unos minutos.</Alerta>
@@ -203,17 +203,17 @@ export default function GuiaEstilo() {
         />
         <Modal
           abierto={modal}
-          titulo="Confirmar reserva"
+          titulo="Solicitar libro"
           icono={<Bookmark />}
           alCerrar={() => setModal(false)}
           acciones={
             <>
               <Boton variante="secundario" onClick={() => setModal(false)}>Cancelar</Boton>
-              <Boton onClick={() => setModal(false)}>Confirmar reserva</Boton>
+              <Boton onClick={() => setModal(false)}>Confirmar solicitud</Boton>
             </>
           }
         >
-          <p>Vas a reservar <strong>Clean Code</strong>. Tendrás 48 horas para recogerlo.</p>
+          <p>Vas a solicitar <strong>Clean Code</strong>. Tendrás 48 horas para recogerlo.</p>
         </Modal>
       </Seccion>
 

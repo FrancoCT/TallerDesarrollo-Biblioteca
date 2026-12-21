@@ -17,7 +17,6 @@ import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
 import pe.edu.unu.biblioteca.prestamos.repository.LibroMasPrestado;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
-import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
 import java.time.*;
@@ -37,7 +36,6 @@ class ConsultaServiceTest {
 
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
-    @Mock ReservaRepository reservaRepository;
     @Mock LectorService lectores;
     @Mock LibroGateway libroGateway;
 
@@ -48,7 +46,7 @@ class ConsultaServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new ConsultaService(prestamoRepository, sancionRepository, reservaRepository,
+        service = new ConsultaService(prestamoRepository, sancionRepository,
                 lectores, libroGateway, clock);
     }
 
@@ -58,6 +56,7 @@ class ConsultaServiceTest {
         p.setUsuCodigo(usuCodigo);
         p.setLibCodigo(1);
         p.setUsuCodigoBibliotecario(1);
+        p.setFechaSolicitud(vencimiento.minusDays(8).atTime(9, 0));
         p.setFechaPrestamo(vencimiento.minusDays(7).atTime(9, 0));
         p.setFechaVencimiento(vencimiento);
         p.setDiasRetraso((short) 0);
@@ -69,6 +68,14 @@ class ConsultaServiceTest {
     void cu03_resumenDelLector() {
         Prestamo activo = prestamo(10, 2, HOY.plusDays(3), EstadoPrestamo.ACTIVO);
         Prestamo devuelto = prestamo(9, 2, HOY.minusDays(20), EstadoPrestamo.DEVUELTO);
+        Prestamo solicitado = new Prestamo();
+        solicitado.setCodigo(11);
+        solicitado.setCodigoRecojo("R-000007");
+        solicitado.setUsuCodigo(2);
+        solicitado.setLibCodigo(1);
+        solicitado.setFechaSolicitud(HOY.atTime(8, 0));
+        solicitado.setFechaLimiteRecojo(HOY.plusDays(2).atTime(8, 0));
+        solicitado.setEstado(EstadoPrestamo.SOLICITADO);
         Sancion s = new Sancion();
         s.setCodigo(1);
         s.setPrestamo(devuelto);
@@ -76,8 +83,7 @@ class ConsultaServiceTest {
         s.setFechaFin(HOY.plusDays(2));
         s.setMotivo("Retraso");
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(2)).thenReturn(List.of(activo, devuelto));
-        when(reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(2)).thenReturn(List.of());
+        when(prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(2)).thenReturn(List.of(solicitado, activo, devuelto));
         when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of(s));
         when(libroGateway.obtenerPorId(1)).thenReturn(libro1);
 
@@ -87,8 +93,11 @@ class ConsultaServiceTest {
         assertThat(r.limite()).isEqualTo(3);
         assertThat(r.prestamosVencidos()).isZero();
         assertThat(r.habilitadoDesde()).isEqualTo(HOY.plusDays(2));
-        assertThat(r.prestamos()).hasSize(2);
-        assertThat(r.prestamos().get(0).titulo()).isEqualTo("Ingeniería del software");
+        assertThat(r.solicitudesPendientes()).isEqualTo(1);
+        assertThat(r.prestamos()).hasSize(3);
+        assertThat(r.prestamos().get(0).codigoRecojo()).isEqualTo("R-000007");
+        assertThat(r.prestamos().get(0).vencido()).isFalse();   // una solicitud no tiene vencimiento
+        assertThat(r.prestamos().get(1).titulo()).isEqualTo("Ingeniería del software");
         assertThat(r.sanciones().get(0).vigente()).isTrue();
         assertThat(r.sanciones().get(0).preCodigo()).isEqualTo(9);
     }
@@ -96,9 +105,8 @@ class ConsultaServiceTest {
     @Test
     void siMsLibrosNoRespondeLaConsultaSeMuestraSinTitulo() {
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(prestamoRepository.findByUsuCodigoOrderByFechaPrestamoDesc(2))
+        when(prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(2))
                 .thenReturn(List.of(prestamo(10, 2, HOY.minusDays(1), EstadoPrestamo.ACTIVO)));
-        when(reservaRepository.findByUsuCodigoOrderByFechaReservaDesc(2)).thenReturn(List.of());
         when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of());
         when(libroGateway.obtenerPorId(1)).thenThrow(new ServicioNoDisponibleException("caído"));
 

@@ -2,7 +2,6 @@ package pe.edu.unu.biblioteca.prestamos.event;
 
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.Reserva;
 import pe.edu.unu.biblioteca.prestamos.entity.Sancion;
 
 import java.nio.charset.StandardCharsets;
@@ -60,14 +59,15 @@ public record EventoNotificacion(
                 p.getCodigo(), null, titulo, p.getFechaVencimiento(), p.getDiasRetraso().intValue(), s.getFechaFin(), null);
     }
 
-    public static EventoNotificacion reservaRegistrada(Reserva r, LectorDto l, String titulo, LocalDateTime fecha) {
+    // Contrato sin cambios para ms-notificaciones: la solicitud viaja como RESERVA_* con resNumero = código de recojo
+    public static EventoNotificacion solicitudRegistrada(Prestamo p, LectorDto l, String titulo, LocalDateTime fecha) {
         return new EventoNotificacion(id(), TipoEvento.RESERVA_REGISTRADA, fecha, l.usuCodigo(), l.correo(), nombre(l),
-                null, r.getNumero(), titulo, null, null, null, r.getFechaLimite());
+                p.getCodigo(), p.getCodigoRecojo(), titulo, null, null, null, p.getFechaLimiteRecojo());
     }
 
-    public static EventoNotificacion reservaVencida(Reserva r, LectorDto l, String titulo, LocalDateTime fecha) {
-        String id = idFijo("RESERVA_VENCIDA-" + r.getNumero());
+    public static EventoNotificacion solicitudVencida(Prestamo p, LectorDto l, String titulo, LocalDateTime fecha) {
+        String id = idFijo("RESERVA_VENCIDA-" + p.getCodigoRecojo());
         return new EventoNotificacion(id, TipoEvento.RESERVA_VENCIDA, fecha, l.usuCodigo(), l.correo(), nombre(l),
-                null, r.getNumero(), titulo, null, null, null, r.getFechaLimite());
+                p.getCodigo(), p.getCodigoRecojo(), titulo, null, null, null, p.getFechaLimiteRecojo());
     }
 }

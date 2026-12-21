@@ -1,5 +1,5 @@
-// Insignias de estado de préstamos y reservas (mismos tonos en todo el portal)
-import type { EstadoReserva, PrestamoItem, Rol } from '../api/tipos';
+// Insignias de estado de préstamos (mismos tonos en todo el portal)
+import type { PrestamoItem, Rol } from '../api/tipos';
 import { diasHasta, etiquetaRol } from '../utils/formato';
 import { Insignia, type TonoInsignia } from './ui';
 
@@ -7,9 +7,12 @@ import { Insignia, type TonoInsignia } from './ui';
 export const DIAS_VENCE_PRONTO = 2;
 
 export function estadoPrestamo(p: PrestamoItem): { tono: TonoInsignia; texto: string } {
+  if (p.estado === 'SOLICITADO') return { tono: 'amarillo', texto: 'Por recoger' };
+  if (p.estado === 'CANCELADO') return { tono: 'marron', texto: 'Cancelado' };
+  if (p.estado === 'EXPIRADO') return { tono: 'rojo', texto: 'No recogido' };
   if (p.estado === 'DEVUELTO') return { tono: 'marron', texto: 'Devuelto' };
   if (p.estado === 'DEVUELTO_CON_RETRASO') return { tono: 'marron', texto: 'Devuelto con retraso' };
-  const dias = diasHasta(p.fechaVencimiento);
+  const dias = p.fechaVencimiento ? diasHasta(p.fechaVencimiento) : 0;
   if (p.vencido || dias < 0) return { tono: 'rojo', texto: 'Vencido' };
   if (dias <= DIAS_VENCE_PRONTO) return { tono: 'amarillo', texto: 'Vence pronto' };
   return { tono: 'verde', texto: 'Activo' };
@@ -17,18 +20,6 @@ export function estadoPrestamo(p: PrestamoItem): { tono: TonoInsignia; texto: st
 
 export function InsigniaPrestamo({ prestamo }: { prestamo: PrestamoItem }) {
   const { tono, texto } = estadoPrestamo(prestamo);
-  return <Insignia tono={tono}>{texto}</Insignia>;
-}
-
-const RESERVAS: Record<EstadoReserva, { tono: TonoInsignia; texto: string }> = {
-  PENDIENTE: { tono: 'amarillo', texto: 'Pendiente' },
-  ENTREGADA: { tono: 'verde', texto: 'Entregada' },
-  CANCELADA: { tono: 'marron', texto: 'Cancelada' },
-  VENCIDA: { tono: 'rojo', texto: 'Vencida' },
-};
-
-export function InsigniaReserva({ estado }: { estado: EstadoReserva }) {
-  const { tono, texto } = RESERVAS[estado];
   return <Insignia tono={tono}>{texto}</Insignia>;
 }
 

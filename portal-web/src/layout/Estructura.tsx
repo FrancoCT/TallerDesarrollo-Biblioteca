@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BookCopy, Bookmark, BookMarked, CalendarX, ChartBar, ConciergeBell, House, LayoutDashboard, Library, LogOut, Menu, Tags,
+  BookCopy, BookMarked, CalendarX, ChartBar, ConciergeBell, House, LayoutDashboard, Library, LogOut, Menu, Tags,
   Users, X, type LucideIcon,
 } from 'lucide-react';
 import type { Rol } from '../api/tipos';
@@ -20,7 +20,6 @@ const MENU_LECTOR: ItemMenu[] = [
   { ruta: '/inicio', texto: 'Inicio', icono: House },
   { ruta: '/catalogo', texto: 'Catálogo', icono: Library },
   { ruta: '/mis-prestamos', texto: 'Mis préstamos', icono: BookMarked },
-  { ruta: '/mis-reservas', texto: 'Mis reservas', icono: Bookmark },
 ];
 
 const MENU_BIBLIOTECARIO: ItemMenu[] = [

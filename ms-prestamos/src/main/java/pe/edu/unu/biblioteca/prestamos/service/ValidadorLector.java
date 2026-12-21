@@ -5,17 +5,15 @@ import org.springframework.stereotype.Component;
 import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
-import pe.edu.unu.biblioteca.prestamos.entity.EstadoReserva;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
-import pe.edu.unu.biblioteca.prestamos.repository.ReservaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
-// Validaciones compartidas por préstamos y reservas
+// Validaciones al solicitar y al entregar
 @Component
 @RequiredArgsConstructor
 public class ValidadorLector {
@@ -24,7 +22,6 @@ public class ValidadorLector {
 
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
-    private final ReservaRepository reservaRepository;
     private final Clock clock;
 
     // RN05 + RN04: es lector, está activo, sin sanción vigente y sin préstamos vencidos
@@ -48,34 +45,29 @@ public class ValidadorLector {
         }
     }
 
-    // RN01: préstamos activos + reservas pendientes < límite
+    // RN01: solicitudes pendientes + préstamos activos < límite
     public void validarLimite(LectorDto lector) {
         int limite = ReglasPrestamo.limitePrestamos(lector);
-        long ocupados = prestamoRepository.countByUsuCodigoAndEstado(lector.usuCodigo(), EstadoPrestamo.ACTIVO)
-                + reservaRepository.countByUsuCodigoAndEstado(lector.usuCodigo(), EstadoReserva.PENDIENTE);
-        if (ocupados >= limite) {
+        if (prestamoRepository.countByUsuCodigoAndEstadoIn(lector.usuCodigo(), EstadoPrestamo.EN_CURSO) >= limite) {
             throw new ReglaNegocioException("RN01",
-                    "El lector alcanzó el máximo de " + limite + " préstamos simultáneos");
+                    "El lector alcanzó el máximo de " + limite + " préstamos simultáneos (incluye solicitudes por recoger)");
         }
     }
 
-    // RN06: sin préstamo activo ni reserva pendiente del mismo libro
+    // RN06: no puede tener el mismo libro solicitado o en préstamo
     public void validarSinDuplicado(Integer usuCodigo, Integer libCodigo) {
-        if (prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstado(usuCodigo, libCodigo, EstadoPrestamo.ACTIVO)) {
-            throw new ReglaNegocioException("RN06", "Ya tiene este libro en préstamo");
-        }
-        if (reservaRepository.existsByUsuCodigoAndLibCodigoAndEstado(usuCodigo, libCodigo, EstadoReserva.PENDIENTE)) {
-            throw new ReglaNegocioException("RN06", "Ya tiene una reserva pendiente de este libro");
+        if (prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstadoIn(usuCodigo, libCodigo, EstadoPrestamo.EN_CURSO)) {
+            throw new ReglaNegocioException("RN06", "Ya tiene este libro solicitado o en préstamo");
         }
     }
 
     // RN03: libro activo con stock disponible
-    public void validarLibroDisponible(LibroDto libro, String mensajeSinStock) {
+    public void validarLibroDisponible(LibroDto libro) {
         if (!Boolean.TRUE.equals(libro.estado())) {
             throw new ReglaNegocioException("RN03", "Libro no disponible: está dado de baja");
         }
         if (libro.stockDisponible() == null || libro.stockDisponible() <= 0) {
-            throw new ReglaNegocioException("RN03", mensajeSinStock);
+            throw new ReglaNegocioException("RN03", "No hay ejemplares disponibles para solicitar");
         }
     }
 }

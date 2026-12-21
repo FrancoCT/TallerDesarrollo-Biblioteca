@@ -10,6 +10,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+// Una solicitud del lector que, al recogerse, se convierte en préstamo (rediseño, fase 4)
 @Entity
 @Table(name = "Prestamo")
 @Getter
@@ -22,6 +23,11 @@ public class Prestamo {
     @Column(name = "PreCodigo")
     private Integer codigo;
 
+    // Lo presenta el lector al recoger, ej. R-000123 (null en préstamos antiguos hechos en el mostrador)
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "PreCodigoRecojo", unique = true, length = 8)
+    private String codigoRecojo;
+
     // FK lógica -> ms-usuarios (lector)
     @Column(name = "UsuCodigo", nullable = false)
     private Integer usuCodigo;
@@ -30,15 +36,23 @@ public class Prestamo {
     @Column(name = "LibCodigo", nullable = false)
     private Integer libCodigo;
 
-    // FK lógica -> ms-usuarios (bibliotecario)
-    @Column(name = "UsuCodigoBibliotecario", nullable = false)
+    // FK lógica -> bibliotecario que entregó el libro (null mientras no se recoge)
+    @Column(name = "UsuCodigoBibliotecario")
     private Integer usuCodigoBibliotecario;
 
-    @Column(name = "PreFechaPrestamo", nullable = false)
+    @Column(name = "PreFechaSolicitud", nullable = false)
+    private LocalDateTime fechaSolicitud;
+
+    // RN09: solicitud + 48 horas
+    @Column(name = "PreFechaLimiteRecojo")
+    private LocalDateTime fechaLimiteRecojo;
+
+    // Entrega en el mostrador
+    @Column(name = "PreFechaPrestamo")
     private LocalDateTime fechaPrestamo;
 
-    // RN02: +7 días ALUMNO, +14 días DOCENTE
-    @Column(name = "PreFechaVencimiento", nullable = false)
+    // RN02: entrega + 7 días ALUMNO, + 14 días DOCENTE
+    @Column(name = "PreFechaVencimiento")
     private LocalDate fechaVencimiento;
 
     @Column(name = "PreFechaDevolucion")
@@ -50,12 +64,5 @@ public class Prestamo {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "PreEstado", nullable = false, length = 25)
-    private EstadoPrestamo estado = EstadoPrestamo.ACTIVO;
-
-    @PrePersist
-    void alCrear() {
-        if (fechaPrestamo == null) {
-            fechaPrestamo = LocalDateTime.now();
-        }
-    }
+    private EstadoPrestamo estado = EstadoPrestamo.SOLICITADO;
 }

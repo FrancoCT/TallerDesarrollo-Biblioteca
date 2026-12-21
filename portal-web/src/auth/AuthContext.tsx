@@ -10,7 +10,7 @@ const CLAVE_DEBE_CAMBIAR = 'biblioteca.debeCambiarPassword';
 const CLAVE_RETORNO = 'biblioteca.retorno';
 
 // Mismas rutas que App.tsx: sirven para validar la página de retorno
-const RUTAS_LECTOR = ['/inicio', '/catalogo', '/mis-prestamos', '/mis-reservas'];
+const RUTAS_LECTOR = ['/inicio', '/catalogo', '/mis-prestamos'];
 const RUTAS_BIBLIOTECARIO = [
   '/panel',
   '/mostrador',
