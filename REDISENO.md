@@ -411,7 +411,7 @@ Nuevo microservicio **`api-gateway`** (Spring Cloud Gateway 2025.1, WebFlux) en 
 | Función | Cómo |
 |---|---|
 | Enrutamiento | `/api/auth/**`, `/api/usuarios/**` → ms-usuarios; `/api/prestamos/**` → ms-prestamos; `/api/libros/**`, `/api/categorias/**` → ms-libros; `/api/notificaciones/salud` → `/actuator/health` de ms-notificaciones |
-| Seguridad (paso 2.2) | `FiltroApiKey`: las rutas de ms-usuarios y `/api/gateway/**` exigen `X-API-KEY: clave2026`; sin ella → **403 Forbidden** |
+| Seguridad (paso 2.2) | `FiltroApiKey`: las rutas de ms-usuarios, ms-prestamos y ms-libros (`/api/auth`, `/api/usuarios`, `/api/prestamos`, `/api/libros`, `/api/categorias`) y `/api/gateway/**` exigen `X-API-KEY: clave2026`; sin ella → **403 Forbidden** (el portal no pasa por el gateway: no le afecta) |
 | Agregación (paso 2.3) | `GET /api/gateway/usuarios/{id}/perfil-completo`: consulta en paralelo ms-usuarios y ms-prestamos y devuelve un solo JSON |
 | Degradación (paso 3.2) | si ms-prestamos está caído o tarda más de 3 s → `"prestamos": "No disponible temporalmente"` (200, no 500) |
 | Servicio caído | una ruta hacia un servicio apagado responde **503** con el nombre del servicio (`ManejadorServicioCaido`) |

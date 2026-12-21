@@ -187,5 +187,19 @@
     "titulo": "Consola: primer offset = siguiente offset → 0 mensajes",
     "descripcion": "En cada partición el primer offset que queda es igual al siguiente a escribir: no queda ningún mensaje retenido.",
     "hora": "9:07:11 a. m."
+  },
+  {
+    "archivo": "28-gw-prestamos-sin-clave-403.png",
+    "seccion": "API Gateway · X-API-KEY en las rutas de ms-prestamos",
+    "titulo": "GET /api/prestamos/usuario/3 sin X-API-KEY → 403 Forbidden",
+    "descripcion": "Luis envía su JWT válido pero no la cabecera X-API-KEY: el gateway la rechaza con 403 antes de revisar el token y la petición no llega a ms-prestamos.",
+    "hora": "9:57:40 a. m."
+  },
+  {
+    "archivo": "29-gw-prestamos-con-clave-200.png",
+    "seccion": "API Gateway · X-API-KEY en las rutas de ms-prestamos",
+    "titulo": "La misma petición con X-API-KEY: clave2026 → 200 OK",
+    "descripcion": "Con la cabecera X-API-KEY: clave2026 y el mismo JWT, el gateway enruta a ms-prestamos y devuelve los préstamos de Luis.",
+    "hora": "9:57:41 a. m."
   }
 ]

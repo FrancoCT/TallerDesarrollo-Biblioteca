@@ -30,7 +30,7 @@ class ServicioCaidoTest {
     @Test
     void unaRutaHaciaUnServicioApagadoResponde503ConElNombreDelServicio() {
         WebTestClient.bindToServer().baseUrl("http://localhost:" + puerto).build()
-                .get().uri("/api/prestamos/usuario/3").header("Authorization", "Bearer " + TokensPrueba.token("3", "DOCENTE")).exchange()
+                .get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + TokensPrueba.token("3", "DOCENTE")).exchange()
                 .expectStatus().isEqualTo(503)
                 .expectBody().jsonPath("$.mensaje").isEqualTo("ms-prestamos no está disponible en este momento. Intente más tarde.");
     }

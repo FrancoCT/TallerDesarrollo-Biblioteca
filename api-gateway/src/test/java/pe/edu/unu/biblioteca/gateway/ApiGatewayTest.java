@@ -116,15 +116,25 @@ class ApiGatewayTest {
         assertThat(RECIBIDAS).containsExactly("usuarios /api/usuarios/3 auth=" + luis);
     }
 
+    @Test
+    void sinApiKeyPrestamosLibrosYCategoriasTambienResponden403() {   // paso 2.2: aunque lleven un JWT válido
+        for (String ruta : List.of("/api/prestamos/usuario/3", "/api/libros?q=clean", "/api/categorias")) {
+            cliente.get().uri(ruta).header("Authorization", luis).exchange()
+                    .expectStatus().isForbidden()
+                    .expectBody().jsonPath("$.mensaje").isEqualTo("Falta la cabecera X-API-KEY o no es válida");
+        }
+        assertThat(RECIBIDAS).isEmpty();
+    }
+
     // ---------- Enrutamiento de los demás ----------
 
     @Test
     void enrutaPrestamosLibrosYCategorias() {
-        cliente.get().uri("/api/prestamos/usuario/3").header("Authorization", luis).exchange()
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", luis).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.servicio").isEqualTo("prestamos");
-        cliente.get().uri("/api/libros?q=clean").header("Authorization", luis).exchange()
+        cliente.get().uri("/api/libros?q=clean").header("X-API-KEY", "clave2026").header("Authorization", luis).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.servicio").isEqualTo("libros");
-        cliente.get().uri("/api/categorias").header("Authorization", luis).exchange()
+        cliente.get().uri("/api/categorias").header("X-API-KEY", "clave2026").header("Authorization", luis).exchange()
                 .expectStatus().isOk().expectBody().jsonPath("$.servicio").isEqualTo("libros");
     }
 
@@ -208,7 +218,7 @@ class ApiGatewayTest {
 
     @Test
     void sinTokenResponde401YNoLlegaAlServicio() {
-        cliente.get().uri("/api/prestamos/usuario/3").exchange()
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").exchange()
                 .expectStatus().isUnauthorized()
                 .expectHeader().valueEquals("WWW-Authenticate", "Bearer")
                 .expectBody().jsonPath("$.origen").isEqualTo("api-gateway (JWT Authorizer)");
@@ -217,7 +227,7 @@ class ApiGatewayTest {
 
     @Test
     void conTokenValidoPasaConXUserIdYXUserRole() {
-        cliente.get().uri("/api/prestamos/usuario/3").header("Authorization", luis)
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", luis)
                 .header("X-User-Role", "BIBLIOTECARIO")   // intento de suplantar la cabecera: el gateway la reemplaza
                 .exchange().expectStatus().isOk();
         assertThat(RECIBIDAS).hasSize(1);
@@ -230,20 +240,20 @@ class ApiGatewayTest {
                 .exchange()
                 .expectStatus().isForbidden()
                 .expectBody().jsonPath("$.mensaje").isEqualTo("Acceso denegado: se requiere rol BIBLIOTECARIO (su rol es DOCENTE)");
-        cliente.get().uri("/api/prestamos/vencidos").header("Authorization", luis).exchange().expectStatus().isForbidden();
+        cliente.get().uri("/api/prestamos/vencidos").header("X-API-KEY", "clave2026").header("Authorization", luis).exchange().expectStatus().isForbidden();
         assertThat(RECIBIDAS).isEmpty();
     }
 
     @Test
     void elBibliotecarioSiPuede() {
-        cliente.get().uri("/api/prestamos/vencidos").header("Authorization", "Bearer " + TokensPrueba.token("1", "BIBLIOTECARIO"))
+        cliente.get().uri("/api/prestamos/vencidos").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + TokensPrueba.token("1", "BIBLIOTECARIO"))
                 .exchange().expectStatus().isOk();
     }
 
     @Test
     void unTokenManipuladoResponde401() {   // paso 4: cambiar el rol sin conocer la clave
         String falso = TokensPrueba.manipulado(TokensPrueba.token("3", "DOCENTE"), "BIBLIOTECARIO");
-        cliente.get().uri("/api/prestamos/vencidos").header("Authorization", "Bearer " + falso).exchange()
+        cliente.get().uri("/api/prestamos/vencidos").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + falso).exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody().jsonPath("$.mensaje").isEqualTo("Token inválido o manipulado: la firma no coincide");
         assertThat(RECIBIDAS).isEmpty();
@@ -252,25 +262,25 @@ class ApiGatewayTest {
     @Test
     void unTokenVencidoResponde401() {
         String vencido = TokensPrueba.token("3", "DOCENTE", "ms-usuarios", java.time.Instant.now().minusSeconds(120), TokensPrueba.SECRETO);
-        cliente.get().uri("/api/prestamos/usuario/3").header("Authorization", "Bearer " + vencido).exchange()
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + vencido).exchange()
                 .expectStatus().isUnauthorized().expectBody().jsonPath("$.mensaje").isEqualTo("El token ha expirado");
     }
 
     @Test
     void otroEmisorOOtraClaveResponde401() {
         String otroEmisor = TokensPrueba.token("3", "DOCENTE", "otro-sistema", java.time.Instant.now().plusSeconds(600), TokensPrueba.SECRETO);
-        cliente.get().uri("/api/prestamos/usuario/3").header("Authorization", "Bearer " + otroEmisor).exchange()
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + otroEmisor).exchange()
                 .expectStatus().isUnauthorized().expectBody().jsonPath("$.mensaje").isEqualTo("Emisor del token no confiable: otro-sistema");
         String otraClave = TokensPrueba.token("3", "DOCENTE", "ms-usuarios", java.time.Instant.now().plusSeconds(600), "otra-clave-secreta-de-al-menos-32-bytes-xx");
-        cliente.get().uri("/api/prestamos/usuario/3").header("Authorization", "Bearer " + otraClave).exchange()
+        cliente.get().uri("/api/prestamos/usuario/3").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + otraClave).exchange()
                 .expectStatus().isUnauthorized();
     }
 
     @Test
     void unTokenSinFirmaAlgNoneOMalFormadoResponde401() {
-        cliente.get().uri("/api/prestamos/vencidos").header("Authorization", "Bearer " + TokensPrueba.sinFirma("1", "BIBLIOTECARIO"))
+        cliente.get().uri("/api/prestamos/vencidos").header("X-API-KEY", "clave2026").header("Authorization", "Bearer " + TokensPrueba.sinFirma("1", "BIBLIOTECARIO"))
                 .exchange().expectStatus().isUnauthorized();
-        cliente.get().uri("/api/prestamos/vencidos").header("Authorization", "Bearer no-es-un-jwt")
+        cliente.get().uri("/api/prestamos/vencidos").header("X-API-KEY", "clave2026").header("Authorization", "Bearer no-es-un-jwt")
                 .exchange().expectStatus().isUnauthorized().expectBody().jsonPath("$.mensaje").isEqualTo("Token mal formado");
         assertThat(RECIBIDAS).isEmpty();
     }

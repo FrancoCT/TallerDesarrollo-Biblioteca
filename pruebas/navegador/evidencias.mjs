@@ -115,9 +115,17 @@ const ir = (p, enlace) => clic(p.getByRole('navigation', { name: 'Menú principa
 // ---------- capturas ----------
 const CARPETAS = { usuarios: 'ms-usuarios', prestamos: 'ms-prestamos' };
 const manifiesto = { usuarios: [], prestamos: [] };
-for (const c of Object.values(CARPETAS)) {
-  rmSync(path.join(RAIZ, 'evidencias', c), { recursive: true, force: true });
-  mkdirSync(path.join(RAIZ, 'evidencias', c), { recursive: true });
+// SOLO=clave-prestamos: solo toma las 2 capturas de X-API-KEY en ms-prestamos y las añade a las que ya existen
+const SOLO = process.env.SOLO;
+for (const [k, c] of Object.entries(CARPETAS)) {
+  const carpeta = path.join(RAIZ, 'evidencias', c);
+  if (SOLO) {
+    manifiesto[k] = JSON.parse(readFileSync(path.join(carpeta, 'evidencias.json'), 'utf8'))
+      .filter((x) => !(SOLO === 'clave-prestamos' && k === 'prestamos' && /gw-prestamos-(sin|con)-clave/.test(x.archivo)));
+    continue;
+  }
+  rmSync(carpeta, { recursive: true, force: true });
+  mkdirSync(carpeta, { recursive: true });
 }
 function guardarManifiestos() {
   for (const [k, c] of Object.entries(CARPETAS)) {
@@ -287,7 +295,7 @@ async function esperarVacio(ui, topic, texto) {
 }
 async function esperarServicio(ruta) {   // 401/403 = el servicio contesta (pide token); 503 = sigue caído
   for (let i = 0; i < 60; i++) {
-    const r = await http('GET', ruta).catch(() => ({ estado: 0 }));
+    const r = await http('GET', ruta, { cabeceras: { 'X-API-KEY': CLAVE } }).catch(() => ({ estado: 0 }));
     if (r.estado !== 503 && r.estado !== 0) return;
     await espera(2000);
   }
@@ -321,6 +329,37 @@ async function esperarCompactacion(ui, topic, clave) {
   return false;
 }
 
+// Paso 2.2 en ms-prestamos: la misma petición de Luis sin y con X-API-KEY (el JWT es válido en ambas)
+async function clavePrestamos(ui, luisToken) {
+  const GK = 'API Gateway · X-API-KEY en las rutas de ms-prestamos';
+  await narrar(ui, '<b>X-API-KEY</b>: el gateway también la exige en las rutas de <b>ms-prestamos</b>');
+  const sin = await peticion(ui, 'prestamos', GK, 'gw-prestamos-sin-clave-403', 'GET /api/prestamos/usuario/3 sin X-API-KEY → 403 Forbidden',
+    'Luis envía su JWT válido pero no la cabecera X-API-KEY: el gateway la rechaza con 403 antes de revisar el token y la petición no llega a ms-prestamos.',
+    'GET', '/api/prestamos/usuario/3', { cabeceras: { Authorization: `Bearer ${luisToken}` } });
+  const con = await peticion(ui, 'prestamos', GK, 'gw-prestamos-con-clave-200', 'La misma petición con X-API-KEY: clave2026 → 200 OK',
+    'Con la cabecera X-API-KEY: clave2026 y el mismo JWT, el gateway enruta a ms-prestamos y devuelve los préstamos de Luis.',
+    'GET', '/api/prestamos/usuario/3', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${luisToken}` } });
+  resultados.push(['X-API-KEY en ms-prestamos: sin clave 403, con clave 200', sin.estado === 403 && con.estado === 200]);
+}
+const resultados = [];
+const tokenDe = async (correo) => (await http('POST', '/api/auth/login', { cuerpo: { correo, password: 'Clave2026' }, cabeceras: { 'X-API-KEY': CLAVE } })).json.token;
+if (SOLO === 'clave-prestamos') {
+  const evid = await abrirVentana('EVIDENCIAS', '#7c3aed', 960, 1000);
+  const ui = await evid.contexto.newPage();
+  await ui.goto('about:blank');
+  try {
+    await clavePrestamos(ui, await tokenDe('luis.paz@gmail.com'));
+    for (const [n, v] of resultados) log(`${v ? '✔' : '✘'} ${n}`);
+    if (!resultados.every(([, v]) => v)) process.exitCode = 1;
+  } catch (e) {
+    log(`ERROR: ${e.message.split('\n')[0]}`);
+    process.exitCode = 1;
+  } finally {
+    await evid.navegador.close().catch(() => {});
+    process.exit(process.exitCode ?? 0);
+  }
+}
+
 // =====================================================================================
 const ultimoPrestamo = Number(sql('prestamos', 'SELECT COALESCE(MAX(PreCodigo),0) FROM Prestamo') || 0);
 const portal = await abrirVentana('PORTAL', '#2563eb', 0, 960);
@@ -329,7 +368,6 @@ const rosa = await portal.contexto.newPage();
 const ui = await evid.contexto.newPage();
 let luis;
 let prestamosApagado = false;
-const resultados = [];
 
 try {
   // ===================================== ms-usuarios =====================================
@@ -410,7 +448,7 @@ try {
   await narrar(ui, '<b>API Gateway</b> (puerto 8000): enrutamiento, X-API-KEY, agregación y degradación');
   await mostrarCodigo(ui, 'api-gateway/src/main/resources/application.yml', { marcar: [/- id:|Path=|uri:|api-key|rutas-protegidas/] });
   await foto(ui, 'usuarios', GWC, 'codigo-gateway-yml', 'application.yml del API Gateway: rutas y X-API-KEY',
-    'Spring Cloud Gateway en el puerto 8000. La ruta ms-usuarios (/api/auth/**, /api/usuarios/**) y el endpoint agregado (/api/gateway/**) exigen X-API-KEY: clave2026.', '#lienzo');
+    'Spring Cloud Gateway en el puerto 8000. Las rutas de los microservicios (usuarios, préstamos, libros y categorías) y el endpoint agregado (/api/gateway/**) exigen X-API-KEY: clave2026.', '#lienzo');
   await mostrarCodigo(ui, 'api-gateway/src/main/java/pe/edu/unu/biblioteca/gateway/filtro/FiltroApiKey.java',
     { desde: /^\/\/ Cabecera/, marcar: [/FORBIDDEN|claveValida\(|MessageDigest/] });
   await foto(ui, 'usuarios', GWC, 'codigo-filtro-apikey', 'FiltroApiKey.java: sin X-API-KEY válida responde 403',
@@ -584,19 +622,19 @@ try {
   await narrar(ui, '<b>API Gateway</b>: enrutamiento hacia ms-prestamos y los demás servicios');
   await mostrarCodigo(ui, 'api-gateway/src/main/resources/application.yml', { desde: /^spring:/, hasta: /^servicios:/, marcar: [/- id:|Path=|uri:/] });
   await foto(ui, 'prestamos', GR, 'codigo-rutas', 'application.yml del API Gateway: tabla de rutas',
-    'ms-prestamos recibe /api/prestamos/**; ms-libros /api/libros/** y /api/categorias/**; ms-notificaciones su estado. Estas rutas no exigen X-API-KEY.', '#lienzo');
+    'ms-prestamos recibe /api/prestamos/**; ms-libros /api/libros/** y /api/categorias/**; ms-notificaciones su estado. Todas exigen además la cabecera X-API-KEY (paso 2.2).', '#lienzo');
   const rosaToken = (await http('POST', '/api/auth/login', { ...login, cabeceras: { 'X-API-KEY': CLAVE } })).json.token;
   const luisToken = (await http('POST', '/api/auth/login', { cuerpo: { correo: 'luis.paz@gmail.com', password: 'Clave2026' }, cabeceras: { 'X-API-KEY': CLAVE } })).json.token;
   await peticion(ui, 'prestamos', GR, 'gw-rutas', 'Rutas cargadas en el gateway (/actuator/gateway/routes)',
     'El gateway expone en solo lectura su tabla de rutas: los 4 microservicios con su URI interna (de cada predicado se muestran las rutas).', 'GET', '/actuator/gateway/routes',
     { transformar: (rutas) => rutas.map((x) => ({ route_id: x.route_id, uri: x.uri, rutas: (x.predicate.match(/Paths: \[([^\]]*)\]/) ?? [, ''])[1], filtros: x.filters })) });
   const rp = await peticion(ui, 'prestamos', GR, 'gw-prestamos', 'GET /api/prestamos/usuario/3 → ms-prestamos',
-    'Luis consulta sus préstamos por el puerto 8000; el gateway reenvía la petición (con su JWT) a ms-prestamos.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { Authorization: `Bearer ${luisToken}` } });
+    'Luis consulta sus préstamos por el puerto 8000; el gateway reenvía la petición (con su JWT) a ms-prestamos.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${luisToken}` } });
   resultados.push(['Enrutamiento ms-prestamos', rp.estado === 200]);
   await peticion(ui, 'prestamos', GR, 'gw-vencidos', 'GET /api/prestamos/vencidos → ms-prestamos (bibliotecaria)',
-    'Rosa consulta los préstamos vencidos por el gateway.', 'GET', '/api/prestamos/vencidos', { cabeceras: { Authorization: `Bearer ${rosaToken}` } });
+    'Rosa consulta los préstamos vencidos por el gateway.', 'GET', '/api/prestamos/vencidos', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${rosaToken}` } });
   await peticion(ui, 'prestamos', GR, 'gw-libros', 'GET /api/libros?q=refactoring → ms-libros',
-    'Enrutamiento de los demás: el catálogo llega a ms-libros.', 'GET', '/api/libros?q=refactoring', { cabeceras: { Authorization: `Bearer ${luisToken}` } });
+    'Enrutamiento de los demás: el catálogo llega a ms-libros.', 'GET', '/api/libros?q=refactoring', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${luisToken}` } });
   await peticion(ui, 'prestamos', GR, 'gw-notificaciones', 'GET /api/notificaciones/salud → ms-notificaciones',
     'ms-notificaciones no tiene API propia: el gateway reescribe la ruta a /actuator/health.', 'GET', '/api/notificaciones/salud');
   await mostrarCodigo(ui, 'api-gateway/src/main/java/pe/edu/unu/biblioteca/gateway/filtro/ManejadorServicioCaido.java',
@@ -606,7 +644,7 @@ try {
   comando(['compose', '-p', 'rediseno', 'stop', 'ms-prestamos']);
   prestamosApagado = true;
   const r503 = await peticion(ui, 'prestamos', GR, 'gw-prestamos-caido', 'ms-prestamos apagado → 503 Service Unavailable',
-    'Con ms-prestamos detenido, la ruta responde 503 con el nombre del servicio caído.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { Authorization: `Bearer ${luisToken}` } });
+    'Con ms-prestamos detenido, la ruta responde 503 con el nombre del servicio caído.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${luisToken}` } });
   resultados.push(['503 con ms-prestamos apagado', r503.estado === 503]);
   comando(['compose', '-p', 'rediseno', 'start', 'ms-prestamos']);
   prestamosApagado = false;
@@ -620,10 +658,10 @@ try {
   await foto(ui, 'prestamos', JP, 'codigo-jwt-reglas', 'application.yml: reglas del JWT Authorizer para ms-prestamos',
     'Todo /api/prestamos/** exige un JWT válido; vencidos, reportes, mostrador, entrega y devolución exigen además rol BIBLIOTECARIO.', '#lienzo');
   const p401 = await peticion(ui, 'prestamos', JP, 'jwt-sin-token-401', 'Sin token → 401 Unauthorized',
-    'GET /api/prestamos/usuario/3 sin Authorization: el gateway la detiene y no llega a ms-prestamos.', 'GET', '/api/prestamos/usuario/3');
+    'GET /api/prestamos/usuario/3 sin Authorization: el gateway la detiene y no llega a ms-prestamos.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { 'X-API-KEY': CLAVE } });
   const p403 = await peticion(ui, 'prestamos', JP, 'jwt-lector-403', 'Luis (DOCENTE) pide los préstamos vencidos → 403',
     'Token válido pero sin permiso: la lista de préstamos vencidos es solo para el bibliotecario.', 'GET', '/api/prestamos/vencidos',
-    { cabeceras: { Authorization: `Bearer ${luisToken}` } });
+    { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${luisToken}` } });
   const claims = decodificar(luisToken.split('.')[1]);
   const ahora = Math.floor(Date.now() / 1000);
   const vencido = firmar({ ...claims, iat: ahora - 9 * 3600, exp: ahora - 3600 });
@@ -631,10 +669,10 @@ try {
   await foto(ui, 'prestamos', JP, 'jwt-vencido', 'Token vencido (exp en el pasado)',
     'Token de prueba firmado con la clave correcta, con los datos de Luis, pero cuyo exp pasó hace una hora.', '#lienzo');
   const pExp = await peticion(ui, 'prestamos', JP, 'jwt-vencido-401', 'Token vencido → 401 "El token ha expirado"',
-    'La firma es válida, pero el Authorizer revisa exp y lo rechaza.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { Authorization: `Bearer ${vencido}` } });
+    'La firma es válida, pero el Authorizer revisa exp y lo rechaza.', 'GET', '/api/prestamos/usuario/3', { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${vencido}` } });
   const pNone = await peticion(ui, 'prestamos', JP, 'jwt-alg-none-401', 'Ataque "alg: none": token sin firma → 401',
     'Un token con "alg": "none" y rol BIBLIOTECARIO no tiene firma: el Authorizer solo acepta HS256 y lo rechaza.', 'GET', '/api/prestamos/vencidos',
-    { cabeceras: { Authorization: `Bearer ${sinFirma({ ...claims, rol: 'BIBLIOTECARIO' })}` } });
+    { cabeceras: { 'X-API-KEY': CLAVE, Authorization: `Bearer ${sinFirma({ ...claims, rol: 'BIBLIOTECARIO' })}` } });
   resultados.push(['JWT en ms-prestamos: 401 / 403 / vencido / alg none', p401.estado === 401 && p403.estado === 403 && pExp.estado === 401 && pNone.estado === 401]);
 
   const compactoP = await esperarCompactacion(ui, 'prestamos.ejemplares', 'libro-5');
@@ -668,6 +706,8 @@ try {
   ]);
   await foto(ui, 'prestamos', K5, 'consola-offsets', 'Consola: primer offset = siguiente offset → 0 mensajes',
     'En cada partición el primer offset que queda es igual al siguiente a escribir: no queda ningún mensaje retenido.', '#lienzo');
+
+  await clavePrestamos(ui, luisToken);
 
   const ok = resultados.every(([, v]) => v);
   for (const [n, v] of resultados) log(`${v ? '✔' : '✘'} ${n}`);

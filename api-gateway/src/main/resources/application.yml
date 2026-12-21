@@ -43,9 +43,9 @@ servicios:
   notificaciones: http://localhost:8084
 
 gateway:
-  # 2. SEGURIDAD: cabecera obligatoria X-API-KEY en las rutas de ms-usuarios y en el endpoint agregado
+  # 2. SEGURIDAD (paso 2.2): cabecera obligatoria X-API-KEY en las rutas de los microservicios y en el endpoint agregado
   api-key: ${GATEWAY_API_KEY:clave2026}
-  rutas-protegidas: /api/auth/**,/api/usuarios/**,/api/gateway/**
+  rutas-protegidas: /api/auth/**,/api/usuarios/**,/api/prestamos/**,/api/libros/**,/api/categorias/**,/api/gateway/**
   # 4. JWT AUTHORIZER (documento 12): todo /api/** exige un JWT válido salvo las rutas públicas
   jwt:
     secreto: ${JWT_SECRETO:biblioteca-unu-2026-clave-secreta-compartida-hs256}   # la misma clave con la que firma ms-usuarios
