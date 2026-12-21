@@ -14,3 +14,6 @@ dist/
 # Salida completa de Maven de la última corrida de pruebas/ejecutar.sh
 pruebas/.ultimo-*.log
 pruebas/.ultima-corrida.log
+
+# Archivos temporales de Office
+~$*
