@@ -10,3 +10,7 @@ dist/
 # IDE
 .idea/
 *.iml
+
+# Salida completa de Maven de la última corrida de pruebas/ejecutar.sh
+pruebas/.ultimo-*.log
+pruebas/.ultima-corrida.log

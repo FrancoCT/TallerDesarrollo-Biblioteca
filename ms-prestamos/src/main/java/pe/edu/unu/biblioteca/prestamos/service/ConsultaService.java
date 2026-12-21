@@ -66,6 +66,15 @@ public class ConsultaService {
                 habilitadoDesde, items, itemsSancion);
     }
 
+    // Mostrador: busca al lector por su código universitario en la copia local y trae su situación
+    public AtencionResponse atencion(String codigoUniversitario) {
+        if (codigoUniversitario == null || !codigoUniversitario.matches("\\d{10}")) {
+            throw new DatoInvalidoException("CODIGO_UNIVERSITARIO_INVALIDO", "El código universitario debe tener 10 dígitos");
+        }
+        LectorDto lector = lectores.obtenerPorCodigo(codigoUniversitario);
+        return new AtencionResponse(lector, misPrestamos(lector.usuCodigo()));
+    }
+
     // CU-08: préstamos activos vencidos, el de mayor atraso primero
     public List<VencidoResponse> vencidos() {
         LocalDate hoy = LocalDate.now(clock);
@@ -77,6 +86,7 @@ public class ConsultaService {
                 .map(p -> {
                     LectorDto l = datos.get(p.getUsuCodigo());
                     return new VencidoResponse(p.getCodigo(), p.getUsuCodigo(),
+                            l != null ? l.codigoUniversitario() : null,
                             l != null ? l.nombres() + " " + l.apellidos() : null,
                             l != null ? l.correo() : null,
                             p.getLibCodigo(), titulos.get(p.getLibCodigo()), p.getFechaVencimiento(),

@@ -71,6 +71,13 @@ public class PrestamoController {
         return consultaService.misPrestamos(id);
     }
 
+    // Mostrador: lector + situación en una sola llamada (copia local, sin ms-usuarios)
+    @GetMapping("/lector/{codigoUniversitario}")
+    public AtencionResponse atencion(@PathVariable String codigoUniversitario) {
+        usuarioActual.requerirBibliotecario();
+        return consultaService.atencion(codigoUniversitario);
+    }
+
     // CU-08
     @GetMapping("/vencidos")
     public List<VencidoResponse> vencidos() {

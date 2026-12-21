@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { IdCard, Search, Undo2, UserRoundPlus } from 'lucide-react';
 import { mensajeDe } from '../../../api/cliente';
-import { obtenerMisPrestamos, obtenerUsuarioPorCodigo, registrarDevolucion } from '../../../api/servicios';
+import { atenderLector, obtenerMisPrestamos, registrarDevolucion } from '../../../api/servicios';
 import type { Comprobante, MisPrestamos, PrestamoItem, Usuario } from '../../../api/tipos';
 import { Alerta, Boton, CampoTexto, Cargando, EstadoVacio, Modal, Tarjeta } from '../../../components/ui';
 import { diasHasta, fecha, plural } from '../../../utils/formato';
@@ -62,17 +62,19 @@ export default function Mostrador() {
       setLector(null);
       setSituacion(null);
       try {
-        const u = await obtenerUsuarioPorCodigo(codigo);
+        // Una sola llamada a ms-prestamos (lector de su copia local + situación): no depende de ms-usuarios
+        const { lector: u, situacion: s } = await atenderLector(codigo);
         if (consulta.current !== n) return;
         setLector(u);
-        await cargarSituacion(u, n);
+        setErrorSituacion(null);
+        setSituacion(s);
       } catch (e) {
         if (consulta.current === n) setErrorLector(mensajeDe(e));
       } finally {
         if (consulta.current === n) setCargando(false);
       }
     },
-    [cargarSituacion],
+    [],
   );
 
   // El código de la URL (/mostrador?codigo=...) carga al lector: así funcionan "Atender" y "Ver situación"

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pe.edu.unu.biblioteca.prestamos.dto.AtencionResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LibroMasPrestadoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
@@ -132,6 +133,32 @@ class ConsultaServiceTest {
 
         assertThat(r).extracting(VencidoResponse::diasAtraso).containsExactly(5L, 1L);
         assertThat(r.get(0).correo()).isEqualTo("ana@gmail.com");
+        assertThat(r.get(0).codigoUniversitario()).isEqualTo("2021000002");
+    }
+
+    @Test
+    void mostrador_buscaAlLectorEnLaCopiaLocalYTraeSuSituacion() {
+        when(lectores.obtenerPorCodigo("2021000002")).thenReturn(alumno);
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
+        when(prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(2)).thenReturn(List.of());
+        when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of());
+        when(libroRepository.findAllById(any())).thenReturn(List.of());
+
+        AtencionResponse r = service.atencion("2021000002");
+
+        assertThat(r.lector()).isEqualTo(alumno);
+        assertThat(r.situacion().usuCodigo()).isEqualTo(2);
+        assertThat(r.situacion().limite()).isEqualTo(3);
+    }
+
+    @Test
+    void mostrador_codigoMalFormadoDevuelve400() {
+        for (String codigo : new String[] {"123", "20210000AB", null}) {
+            assertThatThrownBy(() -> service.atencion(codigo))
+                    .isInstanceOf(DatoInvalidoException.class)
+                    .extracting("codigo").isEqualTo("CODIGO_UNIVERSITARIO_INVALIDO");
+        }
+        verifyNoInteractions(lectores);
     }
 
     @Test

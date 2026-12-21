@@ -88,7 +88,13 @@ export interface MisPrestamos {
   sanciones: SancionItem[];
 }
 
-// ms-usuarios: GET /api/usuarios, /codigo/{c}, /{id}
+// ms-prestamos: GET /api/prestamos/lector/{codigo} (mostrador)
+export interface Atencion {
+  lector: Usuario;
+  situacion: MisPrestamos;
+}
+
+// ms-usuarios: GET /api/usuarios
 export type TipoUsuario = Rol;
 
 export interface Usuario {
@@ -160,6 +166,7 @@ export interface Comprobante {
 export interface Vencido {
   preCodigo: number;
   usuCodigo: number;
+  codigoUniversitario: string | null;
   lector: string;
   correo: string;
   libCodigo: number;

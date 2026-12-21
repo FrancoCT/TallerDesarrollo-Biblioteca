@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ConciergeBell, PartyPopper, RotateCcw } from 'lucide-react';
-import { mensajeDe } from '../../api/cliente';
-import { listarVencidos, obtenerUsuario } from '../../api/servicios';
+import { listarVencidos } from '../../api/servicios';
 import type { Vencido } from '../../api/tipos';
 import { Alerta, Boton, Cargando, EstadoVacio, Insignia, Tabla, type Columna } from '../../components/ui';
 import { fecha, plural } from '../../utils/formato';
@@ -12,24 +10,12 @@ import estilos from './Gestion.module.css';
 export default function Vencidos() {
   const navegar = useNavigate();
   const { datos, error, cargando, recargar } = useCarga(listarVencidos, []);
-  const [abriendo, setAbriendo] = useState<number | null>(null);
-  const [errorAtender, setErrorAtender] = useState<string | null>(null);
 
   // De mayor a menor retraso
   const filas = [...(datos ?? [])].sort((a, b) => b.diasAtraso - a.diasAtraso);
 
-  // VencidoResponse no trae el código universitario: se obtiene con GET /api/usuarios/{id} (ver Pendientes del backend)
-  async function atender(v: Vencido) {
-    setAbriendo(v.preCodigo);
-    setErrorAtender(null);
-    try {
-      const u = await obtenerUsuario(v.usuCodigo);
-      navegar(`/mostrador?codigo=${u.codigoUniversitario}`);
-    } catch (e) {
-      setErrorAtender(mensajeDe(e));
-      setAbriendo(null);
-    }
-  }
+  // El código universitario viene en la misma respuesta (copia local de ms-prestamos): no se consulta ms-usuarios
+  const atender = (v: Vencido) => navegar(`/mostrador?codigo=${v.codigoUniversitario}`);
 
   const columnas: Columna<Vencido>[] = [
     {
@@ -51,7 +37,7 @@ export default function Vencidos() {
       titulo: 'Acción',
       alinear: 'derecha',
       celda: (v) => (
-        <Boton tamano="sm" variante="secundario" icono={<ConciergeBell aria-hidden="true" />} cargando={abriendo === v.preCodigo} onClick={() => atender(v)}>
+        <Boton tamano="sm" variante="secundario" icono={<ConciergeBell aria-hidden="true" />} disabled={!v.codigoUniversitario} onClick={() => atender(v)}>
           Atender
         </Boton>
       ),
@@ -63,8 +49,6 @@ export default function Vencidos() {
       <p className={estilos.introduccion}>
         Préstamos activos cuya fecha de vencimiento ya pasó, del más atrasado al más reciente. "Atender" abre el mostrador con el lector cargado.
       </p>
-
-      {errorAtender && <Alerta tipo="error" alCerrar={() => setErrorAtender(null)}>{errorAtender}</Alerta>}
 
       {cargando && !datos && <Cargando tipo="filas" cantidad={3} etiqueta="Cargando préstamos vencidos…" />}
       {error && (

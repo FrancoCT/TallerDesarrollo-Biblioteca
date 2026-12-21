@@ -9,6 +9,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import pe.edu.unu.biblioteca.prestamos.dto.AtencionResponse;
+import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.RecojoResponse;
@@ -210,6 +212,27 @@ class PrestamoControllerTest {
         mvc.perform(get("/api/prestamos/usuario/4"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.codigo").value("ACCESO_AJENO"));
+        verifyNoInteractions(consultaService);
+    }
+
+    @Test
+    void elBibliotecarioAtiendeAlLectorPorSuCodigo() throws Exception {
+        LectorDto ana = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
+        when(consultaService.atencion("2021000002")).thenReturn(new AtencionResponse(ana,
+                new MisPrestamosResponse(2, "Ana Ríos", "ALUMNO", 1, 0, 3, 0, null, List.of(), List.of())));
+
+        ContextoSeguridad.autenticar(1, "BIBLIOTECARIO");
+        mvc.perform(get("/api/prestamos/lector/2021000002"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lector.codigoUniversitario").value("2021000002"))
+                .andExpect(jsonPath("$.lector.estado").value(true))
+                .andExpect(jsonPath("$.situacion.prestamosActivos").value(1));
+    }
+
+    @Test
+    void elLectorNoUsaElMostrador() throws Exception {
+        ContextoSeguridad.autenticar(2, "ALUMNO");
+        mvc.perform(get("/api/prestamos/lector/2021000002")).andExpect(status().isForbidden());
         verifyNoInteractions(consultaService);
     }
 

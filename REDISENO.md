@@ -36,7 +36,7 @@ Usuarios y préstamos dependían **el uno del otro**: una dependencia circular.
 | 3 | Registro por cuenta propia validado contra el padrón + verificación por correo institucional | ✅ |
 | 4 | Reserva y préstamo se unen en un solo flujo de autoservicio | ✅ |
 | 5 | Copia local de libros en ms-prestamos; se quita el `PATCH /stock` | ✅ |
-| 6 | Portal y prueba de apagado de cada servicio | pendiente |
+| 6 | Portal y prueba de apagado de cada servicio | ✅ |
 
 ## Fase 1: copia local del lector en ms-prestamos
 
@@ -259,7 +259,7 @@ depende de nadie para responder) y, en ms-libros, `PATCH /api/libros/{id}/stock`
 **Migraciones:** `V5__copia_local_de_libros.sql` (ms-prestamos: tabla `LibroCopia` con los 8 libros de prueba) y
 `V2__ejemplares_en_uso.sql` (ms-libros: `LibEnUso = LibStockTotal − LibStockDisponible`).
 
-**Simulación:** `bash pruebas/simulacion-fase5.sh` muestra cada petición, su respuesta y cómo ve el libro cada
+**Simulación:** `bash pruebas/ejecutar.sh fase5` muestra cada petición, su respuesta y cómo ve el libro cada
 microservicio en su propia BD. Resultado:
 
 | Paso | Resultado |
@@ -276,3 +276,60 @@ microservicio en su propia BD. Resultado:
 | Correos | "Solicitud R-000005/6 registrada", comprobante y devolución del préstamo 16 |
 
 Pruebas: ms-prestamos 125 y ms-libros 105, todas pasan con la cobertura exigida.
+
+## Fase 6: el portal tampoco junta servicios, y se apaga cada uno
+
+Dos pantallas del bibliotecario llamaban a dos microservicios para una sola tarea:
+
+| Pantalla | Antes | Ahora |
+|---|---|---|
+| Mostrador | `GET /api/usuarios/codigo/{c}` (ms-usuarios) y luego `GET /api/prestamos/usuario/{id}` | `GET /api/prestamos/lector/{codigo}`: lector (copia local) + situación en una sola respuesta |
+| Vencidos → "Atender" | `GET /api/usuarios/{id}` para obtener el código universitario | `codigoUniversitario` viene en `GET /api/prestamos/vencidos` |
+
+Con eso, **cada pantalla depende de un solo microservicio**. Si uno se apaga, solo fallan sus pantallas y el
+portal muestra "Servicio no disponible" (el proxy responde 502).
+
+| Servicio apagado | Deja de funcionar | Sigue funcionando |
+|---|---|---|
+| ms-usuarios | iniciar sesión, registrarse, gestión de usuarios | con la sesión abierta: catálogo, solicitar, mostrador (entrega y devolución), vencidos |
+| ms-libros | catálogo y gestión de libros | solicitar, mis préstamos (títulos de la copia local), mostrador, reportes; al volver se pone al día por su cola |
+| ms-prestamos | solicitar y todo lo de préstamos | login, catálogo, gestión de libros; los cambios esperan en `prestamos.libros.q` |
+| ms-notificaciones | nada visible: el correo se atrasa | todo; los correos se envían al volver |
+
+### Simulación en el navegador
+
+**Doble clic en `pruebas/SIMULAR-EN-NAVEGADOR.bat`**: se abren dos ventanas de Chrome (Luis, lector, a la izquierda;
+Rosa, bibliotecaria, a la derecha) que usan el portal solas con Playwright. Una barra inferior explica cada paso y
+cada botón se resalta antes de pulsarlo. En medio se apagan ms-libros y ms-usuarios con Docker.
+
+| Paso | Lo que se ve |
+|---|---|
+| 1 | Luis busca «The Clean Coder», lo solicita y recibe su código de recojo; lo ve en *Por recoger* |
+| 2 | Rosa busca el código en el mostrador, verifica el DNI y entrega; Luis lo ve en *Activos* |
+| 3 | Mailpit muestra los correos de la solicitud y del comprobante |
+| 4 | **ms-libros apagado**: el catálogo avisa que no está disponible, pero *Mis préstamos* funciona y Rosa recibe la devolución; al volver, el catálogo está al día |
+| 5 | **ms-usuarios apagado**: Luis (con sesión abierta) solicita otro libro, Rosa encuentra a Luis en el mostrador; solo el login de Ana muestra «Servicio no disponible» |
+| 6 | Luis cancela su solicitud; la simulación borra sus préstamos de prueba |
+
+Resultado: la simulación terminó completa, sin errores. Para ir más despacio: `set LENTO=2` antes de ejecutarla.
+
+### Pruebas automáticas
+
+Las simulaciones se lanzan con **doble clic en `pruebas/EJECUTAR-PRUEBAS.bat`**, que abre una ventana de Git Bash
+donde se ve cada paso (o `bash pruebas/ejecutar.sh [simulaciones|fase5|fase6|unitarias|todas]`). Cada comprobación se marca ✔ o ✘ y
+al final hay un resumen.
+
+| Script | Qué prueba |
+|---|---|
+| `pruebas/ejecutar.sh unitarias` | Maven de los 4 microservicios: JUnit + cobertura mínima de JaCoCo |
+| `pruebas/simulacion-fase5.sh` | copia local de libros y ejemplares en uso por eventos (con ms-libros apagado) |
+| `pruebas/simulacion-fase6.sh` | apaga **cada** microservicio, uno por uno, y comprueba lo que sigue funcionando y que se ponga al día al volver |
+
+Las simulaciones dejan la base de datos como estaba: borran los préstamos que crean y restauran lo que editan.
+
+**Resultados:** ms-prestamos 129/129 pruebas (cobertura cumplida); simulación de la fase 5: 29/29 verificaciones.
+
+**Corrección encontrada con la simulación:** el RabbitMQ local conservaba el binding antiguo `#` de
+`notificaciones.q`, así que ms-notificaciones recibía también `libro.*`, `usuario.*` y `ejemplares.*` y los mandaba a
+su DLQ. Ningún servicio lo declara ya; se borró de la instancia (`DELETE /api/bindings/%2F/e/biblioteca.eventos/q/notificaciones.q/%23`).
+Un RabbitMQ recién creado no lo tiene.

@@ -1,0 +1,12 @@
+{
+  "name": "simulacion-navegador",
+  "private": true,
+  "type": "module",
+  "description": "Simulación visible del portal: Chrome manejado por Playwright (usa el Chrome instalado)",
+  "scripts": {
+    "simular": "node simulacion.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

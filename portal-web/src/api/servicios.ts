@@ -1,7 +1,7 @@
 // Endpoints que usa el portal: solo los que existen en el backend (ver la tabla en CLAUDE.md)
 import { pedir } from './cliente';
 import type {
-  Categoria, CategoriaRequest, Comprobante, LibroCatalogo, LibroContrato, LibroRequest, LoginResponse, MasPrestado,
+  Atencion, Categoria, CategoriaRequest, Comprobante, LibroCatalogo, LibroContrato, LibroRequest, LoginResponse, MasPrestado,
   MisPrestamos, Pagina, RecojoDetalle, RegistroRespuesta, SolicitudCreada, TipoUsuario, Usuario, Vencido,
 } from './tipos';
 
@@ -31,11 +31,6 @@ export const restablecerContrasena = (correo: string, codigo: string, passwordNu
 
 export const cambiarContrasena = (usuCodigo: number, passwordActual: string, passwordNueva: string) =>
   pedir<void>(`/api/usuarios/${usuCodigo}/password`, { metodo: 'PATCH', cuerpo: { passwordActual, passwordNueva } });
-
-export const obtenerUsuarioPorCodigo = (codigo: string) =>
-  pedir<Usuario>(`/api/usuarios/codigo/${encodeURIComponent(codigo)}`);
-
-export const obtenerUsuario = (usuCodigo: number) => pedir<Usuario>(`/api/usuarios/${usuCodigo}`);
 
 export function listarUsuarios(tipo: TipoUsuario | null, q: string) {
   const params = new URLSearchParams();
@@ -86,6 +81,9 @@ export const cambiarEstadoCategoria = (catCodigo: number, activo: boolean) =>
 
 // ---------- ms-prestamos ----------
 export const obtenerMisPrestamos = (usuCodigo: number) => pedir<MisPrestamos>(`/api/prestamos/usuario/${usuCodigo}`);
+
+// Mostrador: lector (copia local de ms-prestamos) + situación en una sola llamada; funciona sin ms-usuarios
+export const atenderLector = (codigo: string) => pedir<Atencion>(`/api/prestamos/lector/${encodeURIComponent(codigo)}`);
 
 export const registrarDevolucion = (preCodigo: number) =>
   pedir<Comprobante>(`/api/prestamos/${preCodigo}/devolucion`, { metodo: 'PUT' });
