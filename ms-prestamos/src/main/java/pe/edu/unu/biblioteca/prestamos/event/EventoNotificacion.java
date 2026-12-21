@@ -24,7 +24,7 @@ public record EventoNotificacion(
         Integer diasRetraso,
         LocalDate fechaFinSancion,
         LocalDateTime fechaLimiteReserva
-) {
+) implements EventoDeSalida {
     private static String nombre(LectorDto l) {
         return l.nombres() + " " + l.apellidos();
     }

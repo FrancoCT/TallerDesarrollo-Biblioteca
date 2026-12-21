@@ -20,13 +20,6 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void servicioNoDisponibleDa503() {
-        ResponseEntity<ErrorResponse> r = handler.manejarApi(new ServicioNoDisponibleException("caído"));
-        assertThat(r.getStatusCode().value()).isEqualTo(503);
-        assertThat(r.getBody().codigo()).isEqualTo("SERVICIO_NO_DISPONIBLE");
-    }
-
-    @Test
     void errorInesperadoDa500SinDetalles() {
         ResponseEntity<ErrorResponse> r = handler.manejarGeneral(new IllegalStateException("detalle interno"));
         assertThat(r.getStatusCode().value()).isEqualTo(500);

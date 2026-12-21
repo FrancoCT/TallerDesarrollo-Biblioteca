@@ -15,7 +15,6 @@ import pe.edu.unu.biblioteca.prestamos.dto.RecojoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.SolicitudResponse;
 import pe.edu.unu.biblioteca.prestamos.exception.GlobalExceptionHandler;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.security.UsuarioActualProvider;
 import pe.edu.unu.biblioteca.prestamos.service.ConsultaService;
 import pe.edu.unu.biblioteca.prestamos.service.PrestamoService;
@@ -107,16 +106,6 @@ class PrestamoControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.codigo").value("RN01"));
-    }
-
-    @Test
-    void servicioCaidoDevuelve503() throws Exception {   // CP-12
-        when(prestamoService.solicitar(any(), any()))
-                .thenThrow(new ServicioNoDisponibleException("El servicio de libros no está disponible"));
-
-        ContextoSeguridad.autenticar(2, "ALUMNO");
-        mvc.perform(post("/api/prestamos").contentType(MediaType.APPLICATION_JSON).content(JSON_ISBN))
-                .andExpect(status().isServiceUnavailable());
     }
 
     @Test

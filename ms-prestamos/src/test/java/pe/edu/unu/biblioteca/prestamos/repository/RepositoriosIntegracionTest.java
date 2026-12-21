@@ -17,6 +17,7 @@ class RepositoriosIntegracionTest {
 
     @Autowired PrestamoRepository prestamoRepository;
     @Autowired SancionRepository sancionRepository;
+    @Autowired LibroCopiaRepository libroCopiaRepository;
 
     @Test
     void cargaLosDatosDePrueba() {
@@ -80,5 +81,17 @@ class RepositoriosIntegracionTest {
     @Test
     void elSiguienteCodigoDeRecojoContinuaLaNumeracion() {
         assertThat(prestamoRepository.ultimoNumeroRecojo()).isGreaterThanOrEqualTo(4L);
+    }
+
+    @Test
+    void copiaLocalDeLosLibrosDePrueba() {
+        assertThat(libroCopiaRepository.findByIsbn("9780134685991").orElseThrow().getLibCodigo()).isEqualTo(4);
+        assertThat(libroCopiaRepository.findById(7).orElseThrow().getActivo()).isFalse();   // dado de baja
+    }
+
+    @Test
+    void rn03_ejemplaresEnUsoDeUnLibro() {
+        // Libro 1: préstamos activos de Ana (1) y de Carlos (2)
+        assertThat(prestamoRepository.countByLibCodigoAndEstadoIn(1, EstadoPrestamo.EN_CURSO)).isEqualTo(2);
     }
 }

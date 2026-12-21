@@ -8,15 +8,16 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
+import pe.edu.unu.biblioteca.prestamos.entity.LibroCopia;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
+import pe.edu.unu.biblioteca.prestamos.event.EventoEjemplares;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.event.TipoEvento;
-import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.libro.LibroCopiaService;
+import pe.edu.unu.biblioteca.prestamos.repository.LibroCopiaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -39,18 +40,27 @@ class TareasServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock LectorService lectores;
-    @Mock LibroGateway libroGateway;
+    @Mock LibroCopiaRepository libroRepository;
     @Mock ApplicationEventPublisher eventos;
 
     TareasService service;
 
     final LectorDto docente = new LectorDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
-    final LibroDto libro = new LibroDto(6, "9780321125217", "Domain-Driven Design", "Evans", "EST-03-B", 2, 0, true);
+    final LibroCopia libro = libroCopia(6, "Domain-Driven Design");
+
+    static LibroCopia libroCopia(int codigo, String titulo) {
+        LibroCopia l = new LibroCopia();
+        l.setLibCodigo(codigo);
+        l.setTitulo(titulo);
+        l.setStockTotal((short) 2);
+        l.setActivo(true);
+        return l;
+    }
 
     @BeforeEach
     void setUp() {
         service = new TareasService(prestamoRepository, sancionRepository,
-                lectores, libroGateway, eventos, clock);
+                lectores, new LibroCopiaService(libroRepository, prestamoRepository, eventos, clock), eventos, clock);
     }
 
     private Prestamo solicitud(EstadoPrestamo estado) {
@@ -90,19 +100,24 @@ class TareasServiceTest {
         Prestamo s = solicitud(EstadoPrestamo.SOLICITADO);
         when(prestamoRepository.findById(2)).thenReturn(Optional.of(s));
         when(lectores.obtenerPorId(3)).thenReturn(docente);
-        when(libroGateway.obtenerPorId(6)).thenReturn(libro);
+        when(libroRepository.findById(6)).thenReturn(Optional.of(libro));
+        when(prestamoRepository.countByLibCodigoAndEstadoIn(6, EstadoPrestamo.EN_CURSO)).thenReturn(1L);
 
         service.vencerSolicitud(2);
 
         assertThat(s.getEstado()).isEqualTo(EstadoPrestamo.EXPIRADO);
-        InOrder orden = inOrder(prestamoRepository, libroGateway, eventos);
+        InOrder orden = inOrder(prestamoRepository, eventos);
         orden.verify(prestamoRepository).saveAndFlush(s);
-        orden.verify(libroGateway).reponerStock(6);
-        ArgumentCaptor<EventoNotificacion> evento = ArgumentCaptor.forClass(EventoNotificacion.class);
-        orden.verify(eventos).publishEvent(evento.capture());
-        assertThat(evento.getValue().tipo()).isEqualTo(TipoEvento.RESERVA_VENCIDA);
-        assertThat(evento.getValue().resNumero()).isEqualTo("R-000002");
-        assertThat(evento.getValue().correo()).isEqualTo("luis@gmail.com");
+        ArgumentCaptor<Object> publicados = ArgumentCaptor.forClass(Object.class);
+        orden.verify(eventos, times(2)).publishEvent(publicados.capture());
+        // 1) a ms-libros: queda 1 ejemplar en uso (el otro se liberó)  2) al lector: su solicitud venció
+        EventoEjemplares ejemplares = (EventoEjemplares) publicados.getAllValues().get(0);
+        assertThat(ejemplares.libCodigo()).isEqualTo(6);
+        assertThat(ejemplares.enUso()).isEqualTo(1);
+        EventoNotificacion evento = (EventoNotificacion) publicados.getAllValues().get(1);
+        assertThat(evento.tipo()).isEqualTo(TipoEvento.RESERVA_VENCIDA);
+        assertThat(evento.resNumero()).isEqualTo("R-000002");
+        assertThat(evento.correo()).isEqualTo("luis@gmail.com");
     }
 
     @Test
@@ -112,19 +127,7 @@ class TareasServiceTest {
         service.vencerSolicitud(2);
 
         verify(prestamoRepository, never()).saveAndFlush(any());
-        verifyNoInteractions(libroGateway, lectores, eventos);
-    }
-
-    @Test
-    void siMsLibrosFallaAlReponerSeLanzaYNoSePublica() {
-        when(prestamoRepository.findById(2)).thenReturn(Optional.of(solicitud(EstadoPrestamo.SOLICITADO)));
-        when(lectores.obtenerPorId(3)).thenReturn(docente);
-        when(libroGateway.obtenerPorId(6)).thenReturn(libro);
-        doThrow(new ServicioNoDisponibleException("caído")).when(libroGateway).reponerStock(6);
-
-        assertThatThrownBy(() -> service.vencerSolicitud(2)).isInstanceOf(ServicioNoDisponibleException.class);
-
-        verifyNoInteractions(eventos);   // el @Transactional deshace el cambio de estado
+        verifyNoInteractions(libroRepository, lectores, eventos);
     }
 
     @Test
@@ -139,7 +142,7 @@ class TareasServiceTest {
     void recordarVencimientoPublicaPrestamoPorVencer() {   // RF11
         when(prestamoRepository.findById(8)).thenReturn(Optional.of(prestamo()));
         when(lectores.obtenerPorId(3)).thenReturn(docente);
-        when(libroGateway.obtenerPorId(6)).thenReturn(libro);
+        when(libroRepository.findById(6)).thenReturn(Optional.of(libro));
 
         service.recordarVencimiento(8);
 
@@ -158,7 +161,7 @@ class TareasServiceTest {
 
         service.recordarVencimiento(8);
 
-        verifyNoInteractions(eventos, lectores, libroGateway);
+        verifyNoInteractions(eventos, lectores, libroRepository);
     }
 
     @Test

@@ -2,7 +2,6 @@ package pe.edu.unu.biblioteca.prestamos.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
@@ -58,16 +57,6 @@ public class ValidadorLector {
     public void validarSinDuplicado(Integer usuCodigo, Integer libCodigo) {
         if (prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstadoIn(usuCodigo, libCodigo, EstadoPrestamo.EN_CURSO)) {
             throw new ReglaNegocioException("RN06", "Ya tiene este libro solicitado o en préstamo");
-        }
-    }
-
-    // RN03: libro activo con stock disponible
-    public void validarLibroDisponible(LibroDto libro) {
-        if (!Boolean.TRUE.equals(libro.estado())) {
-            throw new ReglaNegocioException("RN03", "Libro no disponible: está dado de baja");
-        }
-        if (libro.stockDisponible() == null || libro.stockDisponible() <= 0) {
-            throw new ReglaNegocioException("RN03", "No hay ejemplares disponibles para solicitar");
         }
     }
 }

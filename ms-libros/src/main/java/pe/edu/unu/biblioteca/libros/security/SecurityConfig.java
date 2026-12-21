@@ -53,8 +53,6 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // RN03: el stock solo lo modifica ms-prestamos con su token de servicio
-                .requestMatchers(HttpMethod.PATCH, "/api/libros/*/stock").hasRole("SERVICIO")
                 // Bibliotecario: gestión de libros (CU-04) y categorías (RF04)
                 .requestMatchers(HttpMethod.POST, "/api/libros").hasRole("BIBLIOTECARIO")
                 .requestMatchers(HttpMethod.PUT, "/api/libros/*").hasRole("BIBLIOTECARIO")

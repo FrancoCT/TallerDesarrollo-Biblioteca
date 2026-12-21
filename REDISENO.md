@@ -35,7 +35,7 @@ Usuarios y préstamos dependían **el uno del otro**: una dependencia circular.
 | 2 | ms-usuarios deja de llamar a ms-prestamos (RN08) | ✅ |
 | 3 | Registro por cuenta propia validado contra el padrón + verificación por correo institucional | ✅ |
 | 4 | Reserva y préstamo se unen en un solo flujo de autoservicio | ✅ |
-| 5 | Copia local de libros en ms-prestamos; se quita el `PATCH /stock` | pendiente |
+| 5 | Copia local de libros en ms-prestamos; se quita el `PATCH /stock` | ✅ |
 | 6 | Portal y prueba de apagado de cada servicio | pendiente |
 
 ## Fase 1: copia local del lector en ms-prestamos
@@ -222,3 +222,57 @@ Prueba en vivo (por nginx `:8080`):
 | Luis cancela su solicitud | 204, stock repuesto |
 | Tarea de vencimiento (cron cada 15 s solo para la prueba) | `R-000002` → `EXPIRADO`, stock repuesto, correo "Tu solicitud R-000002 venció" |
 | ms-notificaciones apagado, Ana solicita | 201; el correo llegó ~15 s después de volver a encenderlo |
+
+## Fase 5: ms-prestamos ya no llama a ms-libros
+
+Era la última llamada síncrona. Antes, al solicitar, ms-prestamos pedía el libro a ms-libros y le ordenaba
+descontar un ejemplar (`PATCH /api/libros/{id}/stock` con un token de servicio). Si ms-libros estaba caído,
+nadie podía solicitar, cancelar ni devolver.
+
+Ahora cada servicio es dueño de un dato distinto:
+
+| Dato | Dueño | Cómo lo conoce el otro |
+|---|---|---|
+| título, autor, ubicación, **total** de ejemplares, activo/baja | ms-libros | evento `libro.*` → tabla `LibroCopia` en ms-prestamos |
+| ejemplares **en uso** (`SOLICITADO` + `ACTIVO`) | ms-prestamos | evento `ejemplares.actualizados` → columna `LibEnUso` en ms-libros |
+
+```
+ ms-libros ──(libro.registrado / actualizado / sincronizado)──► prestamos.libros.q ──► ms-prestamos (LibroCopia)
+ ms-libros ◄── libros.ejemplares.q ◄──(ejemplares.actualizados {libCodigo, enUso})── ms-prestamos (outbox)
+```
+
+- **Disponibles = total − en uso.** ms-prestamos lo calcula con sus propios préstamos; ms-libros con el
+  número que le llega. Al solicitar, ms-prestamos bloquea la fila de `LibroCopia` (`PESSIMISTIC_WRITE`) para que
+  dos solicitudes del último ejemplar no pasen a la vez (RN03).
+- `ejemplares.actualizados` lleva el **conteo absoluto**, no "+1/−1": si llega repetido no cambia nada, y uno más
+  viejo que el último aplicado se ignora. Sale por el outbox de ms-prestamos: no se pierde aunque RabbitMQ esté caído.
+- Si ms-libros está apagado, el aviso **espera en su cola** y se aplica al encender.
+- Al arrancar, ms-libros vuelve a publicar todo el catálogo (`libro.sincronizado`): si se perdió algún evento
+  `libro.*`, la copia se corrige sola.
+- **RN08** (no reducir el total ni dar de baja con ejemplares en uso) sigue en ms-libros, con el `LibEnUso` recibido.
+
+Se eliminó: `LibroClient`, `LibroGateway`, el cliente simulado, `FeignSeguridadConfig`, `TokenServicio`, el
+`JwtEncoder` de ms-prestamos, la dependencia OpenFeign, `ServicioNoDisponibleException` (ms-prestamos ya no
+depende de nadie para responder) y, en ms-libros, `PATCH /api/libros/{id}/stock`, `StockRequest`,
+`descontarUno`/`reponerUno` y el rol `SERVICIO`.
+
+**Migraciones:** `V5__copia_local_de_libros.sql` (ms-prestamos: tabla `LibroCopia` con los 8 libros de prueba) y
+`V2__ejemplares_en_uso.sql` (ms-libros: `LibEnUso = LibStockTotal − LibStockDisponible`).
+
+**Simulación:** `bash pruebas/simulacion-fase5.sh` muestra cada petición, su respuesta y cómo ve el libro cada
+microservicio en su propia BD. Resultado:
+
+| Paso | Resultado |
+|---|---|
+| Luis solicita *The Clean Coder* | 201 `R-000005`; en ms-libros en uso 0 → 1, disponibles 3 → 2 |
+| Luis cancela | 204; disponibles 2 → 3 |
+| **ms-libros apagado**: catálogo / Luis solicita | 502 / **201** `R-000006`; `libros.ejemplares.q` con 1 mensaje |
+| ms-libros encendido | cola en 0, disponibles 2, "Sincronización inicial: 8 libro(s) publicados" |
+| Rosa entrega con el DNI de Luis y recibe la devolución | 200 `ACTIVO` / 200 `DEVUELTO`; disponibles 2 → 3 |
+| Rosa cambia la ubicación en ms-libros | `LibroCopia` de ms-prestamos pasa a `EST-09-Z` sin llamadas |
+| Rosa da de baja *Refactoring* → Luis lo solicita | 409 RN03 "Libro no disponible: está dado de baja" |
+| Reducir el total de un libro con 2 en uso a 1 | 409 RN08 |
+| `PATCH /api/libros/5/stock` | 404 `RUTA_NO_ENCONTRADA` |
+| Correos | "Solicitud R-000005/6 registrada", comprobante y devolución del préstamo 16 |
+
+Pruebas: ms-prestamos 125 y ms-libros 105, todas pasan con la cobertura exigida.

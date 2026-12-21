@@ -53,10 +53,4 @@ public class LibroController {
     public LibroCatalogoResponse cambiarEstado(@PathVariable Integer id, @Valid @RequestBody EstadoRequest request) {
         return libroGestionService.cambiarEstado(id, request.activo());
     }
-
-    // Solo ms-prestamos (rol SERVICIO, ver SecurityConfig)
-    @PatchMapping("/{id}/stock")
-    public LibroResponse actualizarStock(@PathVariable Integer id, @Valid @RequestBody StockRequest request) {
-        return libroService.actualizarStock(id, request.operacion());
-    }
 }

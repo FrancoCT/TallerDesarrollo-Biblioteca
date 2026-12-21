@@ -28,7 +28,7 @@ public class RegistroEventosListener {
     private final Clock clock;
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-    public void guardar(EventoNotificacion evento) {
+    public void guardar(EventoDeSalida evento) {
         if (repositorio.existsByEventoId(evento.eventoId())) {
             return;   // idempotencia: mismo eventoId ya registrado (ej. tarea repetida)
         }
@@ -45,7 +45,7 @@ public class RegistroEventosListener {
 
     @Async(SchedulingConfig.EJECUTOR_EVENTOS)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void enviar(EventoNotificacion evento) {
+    public void enviar(EventoDeSalida evento) {
         publicador.enviarPendiente(evento.eventoId());
     }
 }

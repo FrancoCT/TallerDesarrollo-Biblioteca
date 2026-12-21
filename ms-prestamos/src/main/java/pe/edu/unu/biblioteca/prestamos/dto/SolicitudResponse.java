@@ -1,6 +1,6 @@
 package pe.edu.unu.biblioteca.prestamos.dto;
 
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
+import pe.edu.unu.biblioteca.prestamos.entity.LibroCopia;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 
 import java.time.LocalDateTime;
@@ -16,8 +16,8 @@ public record SolicitudResponse(
         LocalDateTime fechaLimiteRecojo,
         String estado
 ) {
-    public static SolicitudResponse de(Prestamo p, LibroDto libro) {
-        return new SolicitudResponse(p.getCodigo(), p.getCodigoRecojo(), p.getLibCodigo(), libro.titulo(),
-                libro.ubicacion(), p.getFechaSolicitud(), p.getFechaLimiteRecojo(), p.getEstado().name());
+    public static SolicitudResponse de(Prestamo p, LibroCopia libro) {
+        return new SolicitudResponse(p.getCodigo(), p.getCodigoRecojo(), p.getLibCodigo(), libro.getTitulo(),
+                libro.getUbicacion(), p.getFechaSolicitud(), p.getFechaLimiteRecojo(), p.getEstado().name());
     }
 }

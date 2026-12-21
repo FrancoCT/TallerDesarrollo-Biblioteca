@@ -37,32 +37,23 @@ class LibroRepositoryIntegracionTest {
     }
 
     @Test
-    void noDescuentaSiNoHayStock() {             // RN03: libro 6 (stock total 2) sin disponibles
-        // Los datos de prueba lo dejan en 0, pero la tarea horaria de ms-prestamos vence la reserva R-000002
-        // y repone 1: primero se agota (dentro de la transacción, con rollback) para no depender de la hora
-        for (int i = 0; i < 2 && libroRepository.descontarUno(6) == 1; i++) { }
-        assertThat(disponible(6)).isEqualTo((short) 0);
-
-        assertThat(libroRepository.descontarUno(6)).isZero();
-        assertThat(disponible(6)).isEqualTo((short) 0);
+    void laMigracionV2CalculoLosEjemplaresEnUso() {   // en uso = total - disponible de los datos de prueba
+        Libro l = libroRepository.findById(1).orElseThrow();
+        assertThat(l.getEnUso()).isEqualTo((short) 2);
+        assertThat(l.getStockDisponible()).isEqualTo((short) (l.getStockTotal() - l.getEnUso()));
+        for (Libro libro : libroRepository.findAll()) {
+            assertThat(libro.getStockDisponible() + libro.getEnUso()).as("libro %d", libro.getCodigo())
+                    .isGreaterThanOrEqualTo(libro.getStockTotal());
+        }
     }
 
     @Test
-    void noDescuentaUnLibroDadoDeBaja() {        // RN03: libro 7 tiene estado 0
-        assertThat(libroRepository.descontarUno(7)).isZero();
-        assertThat(disponible(7)).isEqualTo((short) 1);
-    }
+    void bloqueaLaFilaParaActualizarYGuardaLosEjemplaresEnUso() {   // con rollback al final
+        Libro l = libroRepository.findByIdParaActualizar(5).orElseThrow();
+        l.setEnUso((short) 1);
+        l.recalcularDisponibles();
+        libroRepository.flush();
 
-    @Test
-    void descuentaYReponeSinSuperarElTotal() {   // libro 5: 3 de 3
-        assertThat(libroRepository.descontarUno(5)).isEqualTo(1);
         assertThat(disponible(5)).isEqualTo((short) 2);
-
-        assertThat(libroRepository.reponerUno(5)).isEqualTo(1);
-        assertThat(disponible(5)).isEqualTo((short) 3);
-
-        // Ya está completo: no supera el total
-        assertThat(libroRepository.reponerUno(5)).isZero();
-        assertThat(disponible(5)).isEqualTo((short) 3);
     }
 }

@@ -1,5 +1,7 @@
 package pe.edu.unu.biblioteca.prestamos.security;
 
+import javax.crypto.SecretKey;
+import pe.edu.unu.biblioteca.prestamos.support.FirmaDePrueba;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -7,7 +9,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
-import org.springframework.test.context.ActiveProfiles;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
@@ -20,16 +21,15 @@ import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Seguridad de punta a punta (RNF05) con clientes simulados y la BD de Docker (solo lecturas)
+// Seguridad de punta a punta (RNF05) con la BD de Docker (solo lecturas)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("simulado")
 class SeguridadIntegracionTest {
 
     @Value("${local.server.port}")
     int puerto;
 
     @Autowired
-    JwtEncoder jwtEncoder;
+    SecretKey jwtClave;
 
     final HttpClient http = HttpClient.newHttpClient();
 
@@ -47,7 +47,7 @@ class SeguridadIntegracionTest {
     }
 
     private String token(int usuCodigo, String rol) {
-        return token(jwtEncoder, usuCodigo, rol, Instant.now());
+        return token(FirmaDePrueba.con(jwtClave), usuCodigo, rol, Instant.now());
     }
 
     private HttpResponse<String> get(String ruta, String token) throws Exception {
@@ -101,7 +101,7 @@ class SeguridadIntegracionTest {
     @Test
     void tokenVencidoDevuelve401() throws Exception {
         // Emitido hace 2 horas: venció hace 1 hora
-        String vencido = token(jwtEncoder, 1, "BIBLIOTECARIO", Instant.now().minus(2, ChronoUnit.HOURS));
+        String vencido = token(FirmaDePrueba.con(jwtClave), 1, "BIBLIOTECARIO", Instant.now().minus(2, ChronoUnit.HOURS));
         HttpResponse<String> r = get("/api/prestamos/vencidos", vencido);
         assertThat(r.statusCode()).isEqualTo(401);
         assertThat(r.body()).contains("\"codigo\":\"NO_AUTENTICADO\"");

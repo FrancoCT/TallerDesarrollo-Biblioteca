@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 // Topología de eventos. Cada servicio declara SOLO lo suyo:
 //  - el exchange biblioteca.eventos (donde ms-prestamos publica prestamo.*, reserva.*, ...)
 //  - su propia cola prestamos.usuarios.q para recibir los eventos usuario.* de ms-usuarios
+//  - su propia cola prestamos.libros.q para recibir los eventos libro.* de ms-libros
 // La cola notificaciones.q la declara ms-notificaciones, que es su dueño.
 @Configuration
 public class RabbitConfig {
@@ -48,6 +49,30 @@ public class RabbitConfig {
     @Bean
     public Binding usuariosDlqBinding(Queue usuariosDlq, DirectExchange eventosDlx) {
         return BindingBuilder.bind(usuariosDlq).to(eventosDlx).with(usuariosDlq.getName());
+    }
+
+    @Bean
+    public Queue librosQueue(@Value("${eventos.cola-libros}") String cola) {
+        return QueueBuilder.durable(cola)
+                .withArgument("x-dead-letter-exchange", DLX)
+                .withArgument("x-dead-letter-routing-key", cola + ".dlq")
+                .build();
+    }
+
+    @Bean
+    public Queue librosDlq(@Value("${eventos.cola-libros}") String cola) {
+        return QueueBuilder.durable(cola + ".dlq").build();
+    }
+
+    // libro.registrado, libro.actualizado, libro.sincronizado
+    @Bean
+    public Binding librosBinding(Queue librosQueue, TopicExchange eventosExchange) {
+        return BindingBuilder.bind(librosQueue).to(eventosExchange).with("libro.*");
+    }
+
+    @Bean
+    public Binding librosDlqBinding(Queue librosDlq, DirectExchange eventosDlx) {
+        return BindingBuilder.bind(librosDlq).to(eventosDlx).with(librosDlq.getName());
     }
 
     // Igual que en ms-notificaciones (comprobado en vivo allí): en Spring Boot 4 los reintentos también

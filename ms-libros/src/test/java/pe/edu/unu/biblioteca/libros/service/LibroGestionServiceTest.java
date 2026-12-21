@@ -5,11 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import pe.edu.unu.biblioteca.libros.dto.LibroCatalogoResponse;
 import pe.edu.unu.biblioteca.libros.dto.LibroRequest;
 import pe.edu.unu.biblioteca.libros.entity.Categoria;
 import pe.edu.unu.biblioteca.libros.entity.Libro;
+import pe.edu.unu.biblioteca.libros.event.LibroEvento;
 import pe.edu.unu.biblioteca.libros.exception.ApiException;
 import pe.edu.unu.biblioteca.libros.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.libros.exception.RecursoNoEncontradoException;
@@ -32,6 +35,7 @@ class LibroGestionServiceTest {
 
     @Mock LibroRepository libroRepository;
     @Mock CategoriaRepository categoriaRepository;
+    @Mock ApplicationEventPublisher eventos;
 
     LibroGestionService servicio;
 
@@ -40,7 +44,7 @@ class LibroGestionServiceTest {
 
     @BeforeEach
     void setUp() {
-        servicio = new LibroGestionService(libroRepository, categoriaRepository, clock);
+        servicio = new LibroGestionService(libroRepository, categoriaRepository, clock, eventos);
     }
 
     private Categoria categoria(int id, boolean activa) {
@@ -55,7 +59,7 @@ class LibroGestionServiceTest {
         return new LibroRequest(isbn, "  Head   First Java ", "Kathy Sierra", "  ", anio, catCodigo, stockTotal, "EST-05-A");
     }
 
-    // Libro 3 de la BD: 3 de total con 1 disponible -> 2 prestados o reservados
+    // Libro 3: 3 de total con 2 en uso (dato que llega de ms-prestamos) -> 1 disponible
     private Libro libroConPrestados() {
         Libro l = new Libro();
         l.setCodigo(3);
@@ -65,6 +69,7 @@ class LibroGestionServiceTest {
         l.setAutor("Gamma");
         l.setAnio((short) 1994);
         l.setStockTotal((short) 3);
+        l.setEnUso((short) 2);
         l.setStockDisponible((short) 1);
         l.setEstado(true);
         return l;
@@ -72,6 +77,12 @@ class LibroGestionServiceTest {
 
     private void guardarDevuelveElMismo() {
         when(libroRepository.saveAndFlush(any(Libro.class))).thenAnswer(i -> i.getArgument(0));
+    }
+
+    private LibroEvento eventoPublicado() {
+        ArgumentCaptor<LibroEvento> c = ArgumentCaptor.forClass(LibroEvento.class);
+        verify(eventos).publishEvent(c.capture());
+        return c.getValue();
     }
 
     private void esperarCodigo(Runnable accion, Class<? extends ApiException> tipo, String codigo) {
@@ -96,6 +107,13 @@ class LibroGestionServiceTest {
         assertThat(r.titulo()).isEqualTo("Head First Java");   // normalizado
         assertThat(r.editorial()).isNull();                     // solo espacios -> null
         assertThat(r.anio()).isEqualTo(2026);
+
+        LibroEvento e = eventoPublicado();   // ms-prestamos se entera del libro nuevo
+        assertThat(e.tipo()).isEqualTo(LibroEvento.REGISTRADO);
+        assertThat(e.routingKey()).isEqualTo("libro.registrado");
+        assertThat(e.isbn()).isEqualTo("9780596009205");
+        assertThat(e.stockTotal()).isEqualTo(4);
+        assertThat(e.activo()).isTrue();
     }
 
     @Test
@@ -184,6 +202,7 @@ class LibroGestionServiceTest {
                 .hasMessage("No se puede reducir el stock total por debajo de los 2 ejemplar(es) prestado(s) o reservado(s)")
                 .extracting(e -> ((ApiException) e).getCodigo()).isEqualTo("RN08");
         verify(libroRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(eventos);
     }
 
     @Test
@@ -197,6 +216,10 @@ class LibroGestionServiceTest {
         assertThat(r.stockTotal()).isEqualTo(5);
         assertThat(r.stockDisponible()).isEqualTo(3);
         assertThat(r.disponibles()).isEqualTo("3 de 5");
+
+        LibroEvento e = eventoPublicado();
+        assertThat(e.routingKey()).isEqualTo("libro.actualizado");
+        assertThat(e.stockTotal()).isEqualTo(5);
     }
 
     @Test
@@ -249,16 +272,20 @@ class LibroGestionServiceTest {
                 .isInstanceOf(ReglaNegocioException.class)
                 .hasMessage("No se puede dar de baja: tiene 2 ejemplar(es) prestado(s) o reservado(s)");
         assertThat(libro.getEstado()).isTrue();
+        verifyNoInteractions(eventos);
     }
 
     @Test
     void darDeBajaSinPrestadosOk() {
         Libro libro = libroConPrestados();
-        libro.setStockDisponible((short) 3);
+        libro.setEnUso((short) 0);
         when(libroRepository.findByIdParaActualizar(3)).thenReturn(Optional.of(libro));
 
         assertThat(servicio.cambiarEstado(3, false).estado()).isFalse();
         assertThat(libro.getEstado()).isFalse();
+        LibroEvento e = eventoPublicado();   // ms-prestamos deja de aceptar solicitudes de este libro
+        assertThat(e.activo()).isFalse();
+        assertThat(e.tipo()).isEqualTo(LibroEvento.ACTUALIZADO);
     }
 
     @Test

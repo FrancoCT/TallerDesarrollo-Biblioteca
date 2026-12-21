@@ -23,6 +23,9 @@ public interface PrestamoRepository extends JpaRepository<Prestamo, Integer> {
     // RN06: ¿ya tiene ese libro solicitado o en préstamo?
     boolean existsByUsuCodigoAndLibCodigoAndEstadoIn(Integer usuCodigo, Integer libCodigo, Collection<EstadoPrestamo> estados);
 
+    // RN03: ejemplares en uso de un libro (apartados por una solicitud o prestados)
+    long countByLibCodigoAndEstadoIn(Integer libCodigo, Collection<EstadoPrestamo> estados);
+
     // CU-03: todo lo del lector (más recientes primero)
     List<Prestamo> findByUsuCodigoOrderByFechaSolicitudDesc(Integer usuCodigo);
 

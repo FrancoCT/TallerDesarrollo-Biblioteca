@@ -3,23 +3,22 @@ package pe.edu.unu.biblioteca.prestamos.service;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.RecojoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.SolicitudResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
+import pe.edu.unu.biblioteca.prestamos.entity.LibroCopia;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Sancion;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.libro.LibroCopiaService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -30,6 +29,7 @@ import java.time.temporal.ChronoUnit;
 
 // Un solo flujo (rediseño, fase 4): el lector solicita -> el bibliotecario entrega -> el lector devuelve.
 // El bibliotecario ya no registra préstamos por su cuenta: solo entrega lo que el lector pidió.
+// Fase 5: ninguna llamada HTTP. Lector y libro se leen de copias locales y el stock se cuenta aquí mismo.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -38,7 +38,7 @@ public class PrestamoService {
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
     private final LectorService lectores;   // copia local: no llama a ms-usuarios
-    private final LibroGateway libroGateway;
+    private final LibroCopiaService libros;   // copia local: no llama a ms-libros
     private final ValidadorLector validador;
     private final ApplicationEventPublisher eventos;
     private final Clock clock;
@@ -47,37 +47,26 @@ public class PrestamoService {
     @Transactional
     public SolicitudResponse solicitar(Integer usuCodigoLector, String isbn) {
         LectorDto lector = lectores.obtenerPorId(usuCodigoLector);
-        LibroDto libro = libroGateway.obtenerPorIsbn(isbn);
-
         validador.validarHabilitado(lector);
         validador.validarLimite(lector);
-        validador.validarSinDuplicado(lector.usuCodigo(), libro.libCodigo());
-        validador.validarLibroDisponible(libro);
 
-        libroGateway.descontarStock(libro.libCodigo());   // RN03: 409 si otro tomó el último ejemplar
+        LibroCopia libro = libros.apartar(isbn);   // RN03: bloquea el libro y comprueba que quede un ejemplar
+        validador.validarSinDuplicado(lector.usuCodigo(), libro.getLibCodigo());
 
         LocalDateTime ahora = ahora();
         Prestamo solicitud = new Prestamo();
         solicitud.setCodigoRecojo(String.format("R-%06d", prestamoRepository.ultimoNumeroRecojo() + 1));
         solicitud.setUsuCodigo(lector.usuCodigo());
-        solicitud.setLibCodigo(libro.libCodigo());
+        solicitud.setLibCodigo(libro.getLibCodigo());
         solicitud.setFechaSolicitud(ahora);
         solicitud.setFechaLimiteRecojo(ahora.plusHours(ReglasPrestamo.HORAS_PARA_RECOGER));
         solicitud.setEstado(EstadoPrestamo.SOLICITADO);
-        try {
-            solicitud = prestamoRepository.saveAndFlush(solicitud);
-        } catch (RuntimeException e) {
-            log.error("Falló el guardado de la solicitud; se repone el stock del libro {}", libro.libCodigo(), e);
-            libroGateway.reponerStock(libro.libCodigo());   // compensación
-            if (e instanceof DataIntegrityViolationException) {
-                // Dos clics a la vez: el índice único de la BD frena el duplicado (RN06) o el código repetido
-                throw new ReglaNegocioException("SOLICITUD_DUPLICADA",
-                        "No se pudo registrar la solicitud, intente nuevamente");
-            }
-            throw e;
-        }
+        // Ya no hace falta compensar: si algo falla, @Transactional deshace la solicitud y el stock a la vez
+        // (el stock es solo un conteo de las filas de Prestamo). Dos clics a la vez: el bloqueo del libro los ordena.
+        solicitud = prestamoRepository.saveAndFlush(solicitud);
+        libros.avisarCambio(libro.getLibCodigo());
 
-        eventos.publishEvent(EventoNotificacion.solicitudRegistrada(solicitud, lector, libro.titulo(), ahora));
+        eventos.publishEvent(EventoNotificacion.solicitudRegistrada(solicitud, lector, libro.getTitulo(), ahora));
         return SolicitudResponse.de(solicitud, libro);
     }
 
@@ -93,7 +82,7 @@ public class PrestamoService {
         }
         solicitud.setEstado(EstadoPrestamo.CANCELADO);
         prestamoRepository.saveAndFlush(solicitud);
-        libroGateway.reponerStock(solicitud.getLibCodigo());   // si falla -> 503 y rollback
+        libros.avisarCambio(solicitud.getLibCodigo());   // el ejemplar vuelve a estar libre
     }
 
     // CU-12 (pasos 1–3): el bibliotecario busca por código de recojo para verificar la identidad
@@ -103,10 +92,10 @@ public class PrestamoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("SOLICITUD_NO_ENCONTRADA",
                         "No existe la solicitud " + codigoRecojo));
         LectorDto lector = lectores.obtenerPorId(p.getUsuCodigo());
-        LibroDto libro = libroGateway.obtenerPorId(p.getLibCodigo());
+        LibroCopia libro = libros.obtenerPorId(p.getLibCodigo());
         return new RecojoResponse(p.getCodigo(), p.getCodigoRecojo(), p.getEstado().name(), p.getFechaLimiteRecojo(),
                 puedeEntregarse(p, ahora()), lector.usuCodigo(), lector.nombres(), lector.apellidos(),
-                lector.codigoUniversitario(), lector.dni(), libro.libCodigo(), libro.titulo(), libro.ubicacion());
+                lector.codigoUniversitario(), lector.dni(), libro.getLibCodigo(), libro.getTitulo(), libro.getUbicacion());
     }
 
     // CU-12: entrega en el mostrador. La solicitud pasa a préstamo ACTIVO; el stock ya se descontó al solicitar (RN10)
@@ -126,7 +115,7 @@ public class PrestamoService {
             throw new ReglaNegocioException("RN10", "El documento presentado no coincide con el lector de la solicitud");
         }
         validador.validarHabilitado(lector);   // vuelve a verificar RN04 y RN05 al momento de entregar
-        LibroDto libro = libroGateway.obtenerPorId(prestamo.getLibCodigo());
+        LibroCopia libro = libros.obtenerPorId(prestamo.getLibCodigo());
 
         prestamo.setEstado(EstadoPrestamo.ACTIVO);
         prestamo.setUsuCodigoBibliotecario(usuCodigoBibliotecario);
@@ -134,8 +123,8 @@ public class PrestamoService {
         prestamo.setFechaVencimiento(ahora.toLocalDate().plusDays(ReglasPrestamo.diasPlazo(lector)));   // RN02
         prestamoRepository.saveAndFlush(prestamo);
 
-        eventos.publishEvent(EventoNotificacion.prestamoRegistrado(prestamo, lector, libro.titulo(), ahora));
-        return PrestamoResponse.de(prestamo, lector, libro.titulo(), null);
+        eventos.publishEvent(EventoNotificacion.prestamoRegistrado(prestamo, lector, libro.getTitulo(), ahora));
+        return PrestamoResponse.de(prestamo, lector, libro.getTitulo(), null);
     }
 
     // CU-07: devolución con cálculo de retraso y sanción (RN07)
@@ -148,7 +137,7 @@ public class PrestamoService {
         }
 
         LectorDto lector = lectores.obtenerPorId(prestamo.getUsuCodigo());   // copia local
-        LibroDto libro = libroGateway.obtenerPorId(prestamo.getLibCodigo());
+        LibroCopia libro = libros.obtenerPorId(prestamo.getLibCodigo());
 
         LocalDateTime ahora = ahora();
         LocalDate hoy = ahora.toLocalDate();
@@ -170,14 +159,13 @@ public class PrestamoService {
             sancionRepository.saveAndFlush(sancion);
         }
 
-        // Si ms-libros no responde se lanza 503 y @Transactional deshace todo (RNF07)
-        libroGateway.reponerStock(prestamo.getLibCodigo());
+        libros.avisarCambio(prestamo.getLibCodigo());   // el ejemplar vuelve al catálogo
 
-        eventos.publishEvent(EventoNotificacion.devolucionRegistrada(prestamo, lector, libro.titulo(), ahora));
+        eventos.publishEvent(EventoNotificacion.devolucionRegistrada(prestamo, lector, libro.getTitulo(), ahora));
         if (sancion != null) {
-            eventos.publishEvent(EventoNotificacion.sancionGenerada(prestamo, sancion, lector, libro.titulo(), ahora));
+            eventos.publishEvent(EventoNotificacion.sancionGenerada(prestamo, sancion, lector, libro.getTitulo(), ahora));
         }
-        return PrestamoResponse.de(prestamo, lector, libro.titulo(), sancion == null ? null : sancion.getFechaFin());
+        return PrestamoResponse.de(prestamo, lector, libro.getTitulo(), sancion == null ? null : sancion.getFechaFin());
     }
 
     private boolean puedeEntregarse(Prestamo p, LocalDateTime ahora) {

@@ -103,10 +103,13 @@ services:
       - "8082:8082"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://db-libros:3306/bd_libros?serverTimezone=America/Lima
+      SPRING_RABBITMQ_HOST: rabbitmq
       JWT_SECRETO: ${JWT_SECRETO:-biblioteca-unu-2026-clave-secreta-compartida-hs256}
       JAVA_TOOL_OPTIONS: -Xmx384m
     depends_on:
       db-libros:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   ms-prestamos:
@@ -116,7 +119,6 @@ services:
       - "8083:8083"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://db-prestamos:3306/bd_prestamos?serverTimezone=America/Lima
-      CLIENTES_LIBROS_URL: http://ms-libros:8082
       SPRING_RABBITMQ_HOST: rabbitmq
       JWT_SECRETO: ${JWT_SECRETO:-biblioteca-unu-2026-clave-secreta-compartida-hs256}
       JAVA_TOOL_OPTIONS: -Xmx384m

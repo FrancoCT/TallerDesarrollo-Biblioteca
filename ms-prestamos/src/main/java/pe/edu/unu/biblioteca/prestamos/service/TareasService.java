@@ -4,13 +4,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.libro.LibroCopiaService;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -28,7 +27,7 @@ public class TareasService {
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
     private final LectorService lectores;   // copia local: no llama a ms-usuarios
-    private final LibroGateway libroGateway;
+    private final LibroCopiaService libros;   // copia local: no llama a ms-libros
     private final ApplicationEventPublisher eventos;
     private final Clock clock;
 
@@ -40,7 +39,7 @@ public class TareasService {
                 .toList();
     }
 
-    // RN09, CP-22: EXPIRADO + reponer stock + aviso. Si ms-libros falla, rollback y se reintenta en la próxima hora.
+    // RN09, CP-22: EXPIRADO (el ejemplar queda libre) + aviso al lector y a ms-libros
     @Transactional
     public void vencerSolicitud(Integer preCodigo) {
         Prestamo solicitud = prestamoRepository.findById(preCodigo).orElse(null);
@@ -48,13 +47,13 @@ public class TareasService {
             return;   // ya fue entregada, cancelada o vencida por otra ejecución
         }
         LectorDto lector = lectores.obtenerPorId(solicitud.getUsuCodigo());
-        LibroDto libro = libroGateway.obtenerPorId(solicitud.getLibCodigo());
+        String titulo = libros.obtenerPorId(solicitud.getLibCodigo()).getTitulo();
 
         solicitud.setEstado(EstadoPrestamo.EXPIRADO);
         prestamoRepository.saveAndFlush(solicitud);
-        libroGateway.reponerStock(solicitud.getLibCodigo());   // al final: si falla, se deshace el cambio de estado
+        libros.avisarCambio(solicitud.getLibCodigo());
 
-        eventos.publishEvent(EventoNotificacion.solicitudVencida(solicitud, lector, libro.titulo(), ahora()));
+        eventos.publishEvent(EventoNotificacion.solicitudVencida(solicitud, lector, titulo, ahora()));
     }
 
     // RF11: préstamos activos que vencen mañana
@@ -74,8 +73,8 @@ public class TareasService {
             return;
         }
         LectorDto lector = lectores.obtenerPorId(prestamo.getUsuCodigo());
-        LibroDto libro = libroGateway.obtenerPorId(prestamo.getLibCodigo());
-        eventos.publishEvent(EventoNotificacion.prestamoPorVencer(prestamo, lector, libro.titulo(), ahora()));
+        String titulo = libros.obtenerPorId(prestamo.getLibCodigo()).getTitulo();
+        eventos.publishEvent(EventoNotificacion.prestamoPorVencer(prestamo, lector, titulo, ahora()));
     }
 
     // Orden de datos: sanciones con SanFechaFin <= hoy pasan a CUMPLIDA (RN05 se sigue decidiendo por fecha)

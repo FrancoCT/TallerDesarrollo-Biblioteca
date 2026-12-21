@@ -1,6 +1,7 @@
 package pe.edu.unu.biblioteca.libros.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -8,6 +9,7 @@ import pe.edu.unu.biblioteca.libros.dto.LibroCatalogoResponse;
 import pe.edu.unu.biblioteca.libros.dto.LibroRequest;
 import pe.edu.unu.biblioteca.libros.entity.Categoria;
 import pe.edu.unu.biblioteca.libros.entity.Libro;
+import pe.edu.unu.biblioteca.libros.event.LibroEvento;
 import pe.edu.unu.biblioteca.libros.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.libros.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.libros.exception.ReglaNegocioException;
@@ -16,10 +18,12 @@ import pe.edu.unu.biblioteca.libros.repository.LibroRepository;
 import pe.edu.unu.biblioteca.libros.validation.IsbnUtil;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.Objects;
 
-// CU-04 / RF03: registrar, editar y dar de baja libros (RN08)
+// CU-04 / RF03: registrar, editar y dar de baja libros (RN08).
+// Cada cambio se publica como evento libro.* para que ms-prestamos actualice su copia (fase 5).
 @Service
 @RequiredArgsConstructor
 public class LibroGestionService {
@@ -29,6 +33,7 @@ public class LibroGestionService {
     private final LibroRepository libroRepository;
     private final CategoriaRepository categoriaRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher eventos;
 
     @Transactional
     public LibroCatalogoResponse registrar(LibroRequest r) {
@@ -44,9 +49,12 @@ public class LibroGestionService {
         copiarDatos(libro, r);
         // Registro: activo y con todos los ejemplares disponibles
         libro.setStockTotal(r.stockTotal().shortValue());
-        libro.setStockDisponible(r.stockTotal().shortValue());
+        libro.setEnUso((short) 0);
+        libro.recalcularDisponibles();
         libro.setEstado(true);
-        return LibroCatalogoResponse.de(guardar(libro, isbn));
+        Libro guardado = guardar(libro, isbn);
+        publicar(guardado, LibroEvento.REGISTRADO);
+        return LibroCatalogoResponse.de(guardado);
     }
 
     @Transactional
@@ -61,8 +69,8 @@ public class LibroGestionService {
             libro.setCategoria(categoriaActiva(r.catCodigo()));
         }
 
-        // RN08: los prestados (incluye reservas pendientes) no pueden quedar fuera del nuevo total
-        int prestados = prestados(libro);
+        // RN08: los ejemplares en uso (solicitados o prestados, según ms-prestamos) no pueden quedar fuera del total
+        int prestados = libro.getEnUso();
         int nuevoTotal = r.stockTotal();
         if (nuevoTotal < prestados) {
             throw new ReglaNegocioException("RN08", "No se puede reducir el stock total por debajo de los "
@@ -71,8 +79,10 @@ public class LibroGestionService {
         libro.setIsbn(isbn);
         copiarDatos(libro, r);
         libro.setStockTotal((short) nuevoTotal);
-        libro.setStockDisponible((short) (nuevoTotal - prestados));
-        return LibroCatalogoResponse.de(guardar(libro, isbn));
+        libro.recalcularDisponibles();
+        Libro guardado = guardar(libro, isbn);
+        publicar(guardado, LibroEvento.ACTUALIZADO);
+        return LibroCatalogoResponse.de(guardado);
     }
 
     @Transactional
@@ -80,18 +90,20 @@ public class LibroGestionService {
         Libro libro = bloquear(id);
         if (!activo) {
             // RN08: no se da de baja un libro con ejemplares prestados o reservados
-            int prestados = prestados(libro);
+            int prestados = libro.getEnUso();
             if (prestados > 0) {
                 throw new ReglaNegocioException("RN08", "No se puede dar de baja: tiene "
                         + prestados + " ejemplar(es) prestado(s) o reservado(s)");
             }
         }
         libro.setEstado(activo);
+        publicar(libro, LibroEvento.ACTUALIZADO);
         return LibroCatalogoResponse.de(libro);
     }
 
-    private int prestados(Libro libro) {
-        return libro.getStockTotal() - libro.getStockDisponible();
+    // Se envía después del commit (PublicadorLibros): si la transacción se deshace, no sale nada
+    private void publicar(Libro libro, String tipo) {
+        eventos.publishEvent(LibroEvento.de(libro, tipo, LocalDateTime.now(clock)));
     }
 
     // Bloqueo pesimista: un préstamo simultáneo (UPDATE condicional) espera a que termine esta transacción

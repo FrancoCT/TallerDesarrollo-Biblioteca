@@ -10,14 +10,13 @@ import pe.edu.unu.biblioteca.libros.entity.Libro;
 import pe.edu.unu.biblioteca.libros.exception.ApiException;
 import pe.edu.unu.biblioteca.libros.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.libros.exception.RecursoNoEncontradoException;
-import pe.edu.unu.biblioteca.libros.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.libros.repository.LibroRepository;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -85,66 +84,63 @@ class LibroServiceTest {
                 .extracting(e -> ((ApiException) e).getCodigo()).isEqualTo("LIBRO_NO_ENCONTRADO");
     }
 
-    @Test
-    void actualizarStockDeLibroInexistenteDevuelve404() {
-        when(libroRepository.existsById(99)).thenReturn(false);
+    // ---------- ejemplares.actualizados (llega de ms-prestamos) ----------
 
-        assertThatThrownBy(() -> libroService.actualizarStock(99, "DESCONTAR"))
-                .isInstanceOf(RecursoNoEncontradoException.class);
-        verify(libroRepository, never()).descontarUno(anyInt());
+    final LocalDateTime t0 = LocalDateTime.of(2026, 6, 15, 10, 0);
+
+    @Test
+    void aplicaLosEjemplaresEnUsoYRecalculaLosDisponibles() {
+        Libro l = libro(5, 3, 3);
+        when(libroRepository.findByIdParaActualizar(5)).thenReturn(Optional.of(l));
+
+        libroService.aplicarEjemplaresEnUso(5, 2, t0);
+
+        assertThat(l.getEnUso()).isEqualTo((short) 2);
+        assertThat(l.getStockDisponible()).isEqualTo((short) 1);
+        assertThat(l.getEnUsoActualizado()).isEqualTo(t0);
     }
 
     @Test
-    void descontarSinFilasDevuelve409Rn03() {   // RN03: sin stock o dado de baja
-        when(libroRepository.existsById(6)).thenReturn(true);
-        when(libroRepository.descontarUno(6)).thenReturn(0);
+    void ignoraUnEventoMasViejoQueElUltimoAplicado() {   // llegaron en desorden
+        Libro l = libro(5, 3, 1);
+        l.setEnUso((short) 2);
+        l.setEnUsoActualizado(t0);
+        when(libroRepository.findByIdParaActualizar(5)).thenReturn(Optional.of(l));
 
-        assertThatThrownBy(() -> libroService.actualizarStock(6, "DESCONTAR"))
-                .isInstanceOf(ReglaNegocioException.class)
-                .extracting(e -> ((ApiException) e).getCodigo()).isEqualTo("RN03");
+        libroService.aplicarEjemplaresEnUso(5, 0, t0.minusSeconds(1));
+
+        assertThat(l.getEnUso()).isEqualTo((short) 2);
+        assertThat(l.getStockDisponible()).isEqualTo((short) 1);
     }
 
     @Test
-    void descontarDevuelveElLibroReleido() {
-        when(libroRepository.existsById(5)).thenReturn(true);
-        when(libroRepository.descontarUno(5)).thenReturn(1);
-        when(libroRepository.findById(5)).thenReturn(Optional.of(libro(5, 3, 2)));
+    void elMismoEventoRepetidoNoCambiaNada() {   // es un conteo absoluto, no un +1/-1
+        Libro l = libro(5, 3, 3);
+        when(libroRepository.findByIdParaActualizar(5)).thenReturn(Optional.of(l));
 
-        LibroResponse r = libroService.actualizarStock(5, "DESCONTAR");
+        libroService.aplicarEjemplaresEnUso(5, 1, t0);
+        libroService.aplicarEjemplaresEnUso(5, 1, t0);
 
-        assertThat(r.stockDisponible()).isEqualTo(2);
-        verify(libroRepository).descontarUno(5);
-        verify(libroRepository).findById(5);
+        assertThat(l.getStockDisponible()).isEqualTo((short) 2);
     }
 
     @Test
-    void reponerSinFilasNoEsError() {           // idempotente: stock ya completo
-        when(libroRepository.existsById(5)).thenReturn(true);
-        when(libroRepository.reponerUno(5)).thenReturn(0);
-        when(libroRepository.findById(5)).thenReturn(Optional.of(libro(5, 3, 3)));
+    void losDisponiblesNoBajanDeCero() {   // el bibliotecario redujo el total mientras había préstamos
+        Libro l = libro(6, 1, 1);
+        when(libroRepository.findByIdParaActualizar(6)).thenReturn(Optional.of(l));
 
-        LibroResponse r = libroService.actualizarStock(5, "REPONER");
+        libroService.aplicarEjemplaresEnUso(6, 2, t0);
 
-        assertThat(r.stockDisponible()).isEqualTo(3);
+        assertThat(l.getStockDisponible()).isEqualTo((short) 0);
     }
 
     @Test
-    void reponerDevuelveElLibroReleido() {
-        when(libroRepository.existsById(5)).thenReturn(true);
-        when(libroRepository.reponerUno(5)).thenReturn(1);
-        when(libroRepository.findById(5)).thenReturn(Optional.of(libro(5, 3, 3)));
+    void ignoraUnLibroQueNoExiste() {
+        when(libroRepository.findByIdParaActualizar(99)).thenReturn(Optional.empty());
 
-        assertThat(libroService.actualizarStock(5, "REPONER").stockDisponible()).isEqualTo(3);
-        verify(libroRepository).reponerUno(5);
-    }
+        libroService.aplicarEjemplaresEnUso(99, 1, t0);
 
-    @Test
-    void operacionDesconocidaDevuelve400() {
-        when(libroRepository.existsById(5)).thenReturn(true);
-
-        assertThatThrownBy(() -> libroService.actualizarStock(5, "QUITAR"))
-                .isInstanceOf(DatoInvalidoException.class);
-        verify(libroRepository, never()).descontarUno(anyInt());
-        verify(libroRepository, never()).reponerUno(anyInt());
+        verify(libroRepository).findByIdParaActualizar(99);
+        verifyNoMoreInteractions(libroRepository);
     }
 }

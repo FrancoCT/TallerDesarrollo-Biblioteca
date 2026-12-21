@@ -8,8 +8,9 @@ import pe.edu.unu.biblioteca.libros.dto.LibroResponse;
 import pe.edu.unu.biblioteca.libros.entity.Libro;
 import pe.edu.unu.biblioteca.libros.exception.DatoInvalidoException;
 import pe.edu.unu.biblioteca.libros.exception.RecursoNoEncontradoException;
-import pe.edu.unu.biblioteca.libros.exception.ReglaNegocioException;
 import pe.edu.unu.biblioteca.libros.repository.LibroRepository;
+
+import java.time.LocalDateTime;
 
 @Slf4j
 @Service
@@ -18,13 +19,13 @@ public class LibroService {
 
     private final LibroRepository libroRepository;
 
-    // Contrato con ms-prestamos: GET /api/libros/{id}
+    // GET /api/libros/{id}
     @Transactional(readOnly = true)
     public LibroResponse obtenerPorId(Integer id) {
         return LibroResponse.de(buscar(id));
     }
 
-    // Contrato con ms-prestamos: GET /api/libros/isbn/{isbn}
+    // GET /api/libros/isbn/{isbn}
     @Transactional(readOnly = true)
     public LibroResponse obtenerPorIsbn(String isbn) {
         if (isbn == null || !isbn.matches("\\d{13}")) {
@@ -36,30 +37,23 @@ public class LibroService {
                         "No existe un libro con ISBN " + isbn));
     }
 
-    // RN03 / CP-13: el stock cambia solo con el UPDATE condicional (una sentencia atómica)
+    // Evento ejemplares.actualizados de ms-prestamos: cuántos ejemplares del libro están en uso.
+    // Trae el número ABSOLUTO; uno más viejo que el último aplicado se descarta (pudo llegar tarde).
     @Transactional
-    public LibroResponse actualizarStock(Integer id, String operacion) {
-        if (!libroRepository.existsById(id)) {
-            throw noEncontrado(id);
+    public void aplicarEjemplaresEnUso(Integer libCodigo, int enUso, LocalDateTime fecha) {
+        Libro libro = libroRepository.findByIdParaActualizar(libCodigo).orElse(null);
+        if (libro == null) {
+            log.warn("Evento de ejemplares ignorado: no existe el libro {}", libCodigo);
+            return;
         }
-        switch (operacion) {
-            case "DESCONTAR" -> {
-                if (libroRepository.descontarUno(id) == 0) {
-                    throw new ReglaNegocioException("RN03",
-                            "Libro no disponible: no tiene ejemplares disponibles o está dado de baja");
-                }
-            }
-            case "REPONER" -> {
-                // Idempotente: una devolución nunca queda bloqueada por un descuadre de stock
-                if (libroRepository.reponerUno(id) == 0) {
-                    log.warn("Reposición ignorada del libro {}: stock ya completo", id);
-                }
-            }
-            default -> throw new DatoInvalidoException("OPERACION_INVALIDA",
-                    "La operación debe ser DESCONTAR o REPONER");
+        if (libro.getEnUsoActualizado() != null && fecha.isBefore(libro.getEnUsoActualizado())) {
+            log.info("Evento de ejemplares del libro {} ignorado: es anterior al último aplicado", libCodigo);
+            return;
         }
-        // Se vuelve a leer: el UPDATE limpió el contexto de persistencia
-        return LibroResponse.de(buscar(id));
+        libro.setEnUso((short) enUso);
+        libro.setEnUsoActualizado(fecha);
+        libro.recalcularDisponibles();
+        log.info("Libro {}: {} ejemplar(es) en uso, {} disponible(s)", libCodigo, enUso, libro.getStockDisponible());
     }
 
     private Libro buscar(Integer id) {

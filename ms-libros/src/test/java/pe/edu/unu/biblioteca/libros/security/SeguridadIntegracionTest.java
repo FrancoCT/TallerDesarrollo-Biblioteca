@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import pe.edu.unu.biblioteca.libros.event.PublicadorLibros;
 import pe.edu.unu.biblioteca.libros.repository.CategoriaRepository;
 import pe.edu.unu.biblioteca.libros.repository.LibroRepository;
 
@@ -23,9 +25,12 @@ import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // Seguridad de punta a punta (RNF05) con la BD de Docker. Los tokens se firman aquí con la clave
-// compartida porque ms-libros no emite tokens. El PATCH de SERVICIO descuenta y repone: BD intacta.
+// compartida porque ms-libros no emite tokens. PublicadorLibros es un mock: lo que se registra aquí
+// no viaja a ms-prestamos (la prueba lo borra al final).
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SeguridadIntegracionTest {
+
+    @MockitoBean PublicadorLibros publicador;
 
     @Value("${local.server.port}")
     int puerto;
@@ -110,30 +115,10 @@ class SeguridadIntegracionTest {
     }
 
     @Test
-    void elAlumnoNoModificaElStock() throws Exception {
-        HttpResponse<String> r = patchStock(5, "DESCONTAR", token(2, "ALUMNO"));
-        assertThat(r.statusCode()).isEqualTo(403);
-        assertThat(r.body()).contains("\"codigo\":\"ACCESO_DENEGADO\"");
-    }
-
-    @Test
-    void elBibliotecarioNoModificaElStock() throws Exception {
+    void elPatchDeStockYaNoExiste() throws Exception {   // fase 5: el stock lo calcula ms-prestamos
         HttpResponse<String> r = patchStock(5, "DESCONTAR", token(1, "BIBLIOTECARIO"));
-        assertThat(r.statusCode()).isEqualTo(403);
-        assertThat(r.body()).contains("\"codigo\":\"ACCESO_DENEGADO\"");
-    }
-
-    @Test
-    void elServicioDescuentaYRepone() throws Exception {   // libro 5: 3 -> 2 -> 3
-        String servicio = token(0, "SERVICIO");
-
-        HttpResponse<String> descuento = patchStock(5, "DESCONTAR", servicio);
-        assertThat(descuento.statusCode()).isEqualTo(200);
-        assertThat(descuento.body()).contains("\"stockDisponible\":2");
-
-        HttpResponse<String> reposicion = patchStock(5, "REPONER", servicio);
-        assertThat(reposicion.statusCode()).isEqualTo(200);
-        assertThat(reposicion.body()).contains("\"stockDisponible\":3");
+        assertThat(r.statusCode()).isEqualTo(404);
+        assertThat(libroRepository.findById(5).orElseThrow().getStockDisponible()).isEqualTo((short) 3);
     }
 
     // ---------- L3: catálogo y gestión ----------

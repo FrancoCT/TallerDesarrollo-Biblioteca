@@ -1,6 +1,5 @@
 package pe.edu.unu.biblioteca.prestamos.security;
 
-import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,9 +8,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
@@ -34,12 +31,6 @@ public class SecurityConfig {
             throw new IllegalStateException("jwt.secreto debe tener al menos 32 caracteres (HS256)");
         }
         return new SecretKeySpec(bytes, "HmacSHA256");
-    }
-
-    // Solo para firmar el token de servicio (TokenServicio) con el que se llama a ms-libros
-    @Bean
-    public JwtEncoder jwtEncoder(SecretKey jwtClave) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtClave));
     }
 
     @Bean

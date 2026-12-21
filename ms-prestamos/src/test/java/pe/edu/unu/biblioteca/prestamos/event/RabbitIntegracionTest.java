@@ -7,7 +7,6 @@ import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoEvento;
 import pe.edu.unu.biblioteca.prestamos.entity.EventoSalida;
@@ -30,7 +29,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 // No toca notificaciones.q: publica en un exchange de prueba y recibe en una cola temporal
 // (anónima, exclusiva y auto-delete), así los mensajes reales quedan para ms-notificaciones.
 @SpringBootTest
-@ActiveProfiles("simulado")
 class RabbitIntegracionTest {
 
     static final String EXCHANGE_PRUEBA = "biblioteca.eventos.prueba";

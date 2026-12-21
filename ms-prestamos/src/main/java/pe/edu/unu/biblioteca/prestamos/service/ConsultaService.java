@@ -9,8 +9,8 @@ import pe.edu.unu.biblioteca.prestamos.dto.*;
 import pe.edu.unu.biblioteca.prestamos.entity.*;
 import pe.edu.unu.biblioteca.prestamos.exception.ApiException;
 import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.repository.LibroCopiaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -28,7 +28,7 @@ public class ConsultaService {
     private final PrestamoRepository prestamoRepository;
     private final SancionRepository sancionRepository;
     private final LectorService lectores;   // copia local: no llama a ms-usuarios
-    private final LibroGateway libroGateway;
+    private final LibroCopiaRepository libros;   // copia local: no llama a ms-libros
     private final Clock clock;
 
     // CU-03: solicitudes, préstamos, sanciones y resumen del lector (una sola lista)
@@ -105,16 +105,10 @@ public class ConsultaService {
         return p.getEstado() == EstadoPrestamo.ACTIVO && p.getFechaVencimiento().isBefore(hoy);
     }
 
-    // Consulta degradada: si ms-libros falla, el título queda vacío en lugar de romper la pantalla
+    // Títulos desde la copia local: una sola consulta, sin depender de que ms-libros esté encendido
     private Map<Integer, String> titulos(Collection<Integer> libCodigos) {
         Map<Integer, String> mapa = new HashMap<>();
-        for (Integer id : new HashSet<>(libCodigos)) {
-            try {
-                mapa.put(id, libroGateway.obtenerPorId(id).titulo());
-            } catch (ApiException e) {
-                log.warn("No se pudo obtener el título del libro {}: {}", id, e.getMessage());
-            }
-        }
+        libros.findAllById(new HashSet<>(libCodigos)).forEach(l -> mapa.put(l.getLibCodigo(), l.getTitulo()));
         return mapa;
     }
 

@@ -7,6 +7,8 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "Libro")
 @Getter
@@ -43,9 +45,22 @@ public class Libro {
     @Column(name = "LibStockTotal", nullable = false)
     private Short stockTotal;
 
-    // RN03: 0 <= disponible <= total; solo lo modifica ms-prestamos con UPDATE condicional
+    // Lo que muestra el catálogo: total - en uso (nunca negativo). Se recalcula al cambiar cualquiera de los dos.
     @Column(name = "LibStockDisponible", nullable = false)
     private Short stockDisponible;
+
+    // Rediseño (fase 5): ejemplares solicitados o prestados. Lo informa ms-prestamos (evento ejemplares.*),
+    // que es el dueño de los préstamos; ms-libros ya no descuenta stock.
+    @Column(name = "LibEnUso", nullable = false)
+    private Short enUso = 0;
+
+    @Column(name = "LibEnUsoActualizado")
+    private LocalDateTime enUsoActualizado;
+
+    // disponibles = total - en uso, sin bajar de 0 (si el total se redujo mientras había préstamos en curso)
+    public void recalcularDisponibles() {
+        stockDisponible = (short) Math.max(0, stockTotal - enUso);
+    }
 
     @Column(name = "LibUbicacion", length = 20)
     private String ubicacion;

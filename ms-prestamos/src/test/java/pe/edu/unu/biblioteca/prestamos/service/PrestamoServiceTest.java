@@ -7,23 +7,23 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.PrestamoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.RecojoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.SolicitudResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.EstadoPrestamo;
+import pe.edu.unu.biblioteca.prestamos.entity.LibroCopia;
 import pe.edu.unu.biblioteca.prestamos.entity.Prestamo;
 import pe.edu.unu.biblioteca.prestamos.entity.Sancion;
+import pe.edu.unu.biblioteca.prestamos.event.EventoEjemplares;
 import pe.edu.unu.biblioteca.prestamos.event.EventoNotificacion;
 import pe.edu.unu.biblioteca.prestamos.event.TipoEvento;
 import pe.edu.unu.biblioteca.prestamos.exception.AccesoDenegadoException;
 import pe.edu.unu.biblioteca.prestamos.exception.RecursoNoEncontradoException;
 import pe.edu.unu.biblioteca.prestamos.exception.ReglaNegocioException;
-import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.libro.LibroCopiaService;
+import pe.edu.unu.biblioteca.prestamos.repository.LibroCopiaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
 
@@ -48,7 +48,7 @@ class PrestamoServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock LectorService lectores;
-    @Mock LibroGateway libroGateway;
+    @Mock LibroCopiaRepository libroRepository;
     @Mock ApplicationEventPublisher eventos;
 
     PrestamoService service;
@@ -56,20 +56,54 @@ class PrestamoServiceTest {
     final LectorDto alumno = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
     final LectorDto docente = new LectorDto(3, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
 
-    static LibroDto libro(int stockDisponible) {
-        return new LibroDto(1, ISBN, "Ingeniería del software", "Pressman", "EST-04-B", 3, stockDisponible, true);
+    // Copia local del libro: 3 ejemplares en total
+    static LibroCopia libro(boolean activo) {
+        LibroCopia l = new LibroCopia();
+        l.setLibCodigo(1);
+        l.setIsbn(ISBN);
+        l.setTitulo("Ingeniería del software");
+        l.setAutor("Pressman");
+        l.setUbicacion("EST-04-B");
+        l.setStockTotal((short) 3);
+        l.setActivo(activo);
+        return l;
     }
 
     @BeforeEach
     void setUp() {
         ValidadorLector validador = new ValidadorLector(prestamoRepository, sancionRepository, clock);
-        service = new PrestamoService(prestamoRepository, sancionRepository, lectores, libroGateway,
+        // La copia local es real (sin red): solo sus repositorios son simulados
+        LibroCopiaService libros = new LibroCopiaService(libroRepository, prestamoRepository, eventos, clock);
+        service = new PrestamoService(prestamoRepository, sancionRepository, lectores, libros,
                 validador, eventos, clock);
     }
 
-    private void prepararSolicitud(LectorDto lector, LibroDto libro) {
+    // enUso = ejemplares del libro ya solicitados o prestados (los cuenta ms-prestamos, no ms-libros)
+    private void prepararSolicitud(LectorDto lector, LibroCopia libro, long enUso) {
         when(lectores.obtenerPorId(lector.usuCodigo())).thenReturn(lector);
-        when(libroGateway.obtenerPorIsbn(libro.isbn())).thenReturn(libro);
+        lenient().when(libroRepository.findByIsbnParaApartar(ISBN)).thenReturn(Optional.of(libro));
+        lenient().when(prestamoRepository.countByLibCodigoAndEstadoIn(1, EstadoPrestamo.EN_CURSO)).thenReturn(enUso);
+    }
+
+    private List<Object> publicados() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventos, atLeast(0)).publishEvent(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private List<TipoEvento> avisos() {
+        return publicados().stream().filter(EventoNotificacion.class::isInstance)
+                .map(e -> ((EventoNotificacion) e).tipo()).toList();
+    }
+
+    private EventoNotificacion aviso() {
+        return publicados().stream().filter(EventoNotificacion.class::isInstance)
+                .map(EventoNotificacion.class::cast).findFirst().orElseThrow();
+    }
+
+    private EventoEjemplares ejemplares() {
+        return publicados().stream().filter(EventoEjemplares.class::isInstance)
+                .map(EventoEjemplares.class::cast).findFirst().orElseThrow();
     }
 
     private void guardadoAsignaCodigo(int codigo) {
@@ -105,7 +139,7 @@ class PrestamoServiceTest {
 
     @Test
     void cp18_solicitudValidaApartaUnEjemplarPor48Horas() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         when(prestamoRepository.ultimoNumeroRecojo()).thenReturn(122L);
         guardadoAsignaCodigo(100);
 
@@ -116,17 +150,17 @@ class PrestamoServiceTest {
         assertThat(r.estado()).isEqualTo("SOLICITADO");
         assertThat(r.fechaLimiteRecojo()).isEqualTo(AHORA.plusHours(48));
         assertThat(r.ubicacion()).isEqualTo("EST-04-B");
-        verify(libroGateway).descontarStock(1);
-        ArgumentCaptor<EventoNotificacion> evento = ArgumentCaptor.forClass(EventoNotificacion.class);
-        verify(eventos).publishEvent(evento.capture());
-        assertThat(evento.getValue().tipo()).isEqualTo(TipoEvento.RESERVA_REGISTRADA);
-        assertThat(evento.getValue().resNumero()).isEqualTo("R-000123");
-        assertThat(evento.getValue().correo()).isEqualTo("ana@gmail.com");
+        assertThat(aviso().tipo()).isEqualTo(TipoEvento.RESERVA_REGISTRADA);
+        assertThat(aviso().resNumero()).isEqualTo("R-000123");
+        assertThat(aviso().correo()).isEqualTo("ana@gmail.com");
+        // ms-libros recibe el número de ejemplares en uso de ese libro
+        assertThat(ejemplares().libCodigo()).isEqualTo(1);
+        assertThat(ejemplares().tipo()).isEqualTo(TipoEvento.EJEMPLARES_ACTUALIZADOS);
     }
 
     @Test
     void laSolicitudNoTieneBibliotecarioNiFechasDePrestamo() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         guardadoAsignaCodigo(100);
 
         service.solicitar(2, ISBN);
@@ -140,19 +174,19 @@ class PrestamoServiceTest {
 
     @Test
     void cp03_alumnoConTresEnCursoRN01() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         when(prestamoRepository.countByUsuCodigoAndEstadoIn(2, EstadoPrestamo.EN_CURSO)).thenReturn(3L);
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN))
                 .isInstanceOf(ReglaNegocioException.class)
                 .hasMessageContaining("máximo de 3 préstamos simultáneos")
                 .extracting("codigo").isEqualTo("RN01");
-        verify(libroGateway, never()).descontarStock(anyInt());
+        verify(libroRepository, never()).findByIsbnParaApartar(any());
     }
 
     @Test
     void rn01_docenteConCincoEnCurso() {
-        prepararSolicitud(docente, libro(3));
+        prepararSolicitud(docente, libro(true), 0);
         when(prestamoRepository.countByUsuCodigoAndEstadoIn(3, EstadoPrestamo.EN_CURSO)).thenReturn(5L);
 
         assertThatThrownBy(() -> service.solicitar(3, ISBN))
@@ -161,25 +195,50 @@ class PrestamoServiceTest {
     }
 
     @Test
-    void cp19_libroSinStockRN03() {
-        prepararSolicitud(alumno, libro(0));
+    void cp19_losTresEjemplaresEnUsoRN03() {
+        prepararSolicitud(alumno, libro(true), 3);
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN))
                 .hasMessage("No hay ejemplares disponibles para solicitar")
                 .extracting("codigo").isEqualTo("RN03");
-        verify(libroGateway, never()).descontarStock(anyInt());
+        verify(prestamoRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void conDosEnUsoTodaviaQuedaUno() {
+        prepararSolicitud(alumno, libro(true), 2);
+        guardadoAsignaCodigo(100);
+
+        assertThat(service.solicitar(2, ISBN).estado()).isEqualTo("SOLICITADO");
+    }
+
+    @Test
+    void siMsLibrosBajoElTotalPorDebajoDeLoPrestadoNoHayDisponibles() {   // disponibles nunca es negativo
+        LibroCopia l = libro(true);
+        l.setStockTotal((short) 1);
+        prepararSolicitud(alumno, l, 2);
+
+        assertThatThrownBy(() -> service.solicitar(2, ISBN)).extracting("codigo").isEqualTo("RN03");
+    }
+
+    @Test
+    void isbnQueNoEstaEnLaCopiaLocal() {
+        when(lectores.obtenerPorId(2)).thenReturn(alumno);
+        when(libroRepository.findByIsbnParaApartar(ISBN)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.solicitar(2, ISBN)).isInstanceOf(RecursoNoEncontradoException.class);
     }
 
     @Test
     void libroDadoDeBajaRN03() {
-        prepararSolicitud(alumno, new LibroDto(1, ISBN, "X", "Y", "EST-01", 3, 3, false));
+        prepararSolicitud(alumno, libro(false), 0);
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN)).hasMessageContaining("baja");
     }
 
     @Test
     void cp05_lectorConPrestamoVencidoRN04() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         when(prestamoRepository.existsByUsuCodigoAndEstadoAndFechaVencimientoBefore(2, EstadoPrestamo.ACTIVO, HOY))
                 .thenReturn(true);
 
@@ -190,7 +249,7 @@ class PrestamoServiceTest {
 
     @Test
     void cp06_lectorConSancionVigenteRN05() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         Sancion s = new Sancion();
         s.setFechaFin(HOY.plusDays(1));
         when(sancionRepository.findFirstByUsuCodigoAndFechaFinAfterOrderByFechaFinDesc(2, HOY))
@@ -204,7 +263,7 @@ class PrestamoServiceTest {
     @Test
     void lectorDesactivadoRN05() {
         LectorDto inactivo = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", false);
-        prepararSolicitud(inactivo, libro(3));
+        prepararSolicitud(inactivo, libro(true), 0);
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN)).hasMessageContaining("desactivado");
     }
@@ -212,14 +271,14 @@ class PrestamoServiceTest {
     @Test
     void unBibliotecarioNoPuedeSolicitar() {
         LectorDto biblio = new LectorDto(1, "2010000001", "70000001", "Rosa", "Vela", "rosa@gmail.com", "BIBLIOTECARIO", true);
-        prepararSolicitud(biblio, libro(3));
+        prepararSolicitud(biblio, libro(true), 0);
 
         assertThatThrownBy(() -> service.solicitar(1, ISBN)).extracting("codigo").isEqualTo("LECTOR_INVALIDO");
     }
 
     @Test
     void cp07_mismoLibroSolicitadoOEnPrestamoRN06() {
-        prepararSolicitud(alumno, libro(3));
+        prepararSolicitud(alumno, libro(true), 0);
         when(prestamoRepository.existsByUsuCodigoAndLibCodigoAndEstadoIn(2, 1, EstadoPrestamo.EN_CURSO)).thenReturn(true);
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN))
@@ -228,42 +287,20 @@ class PrestamoServiceTest {
     }
 
     @Test
-    void cp12_msLibrosCaidoNoRegistraNada() {   // RNF07
-        when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(libroGateway.obtenerPorIsbn(any())).thenThrow(new ServicioNoDisponibleException("caído"));
+    void cp12_conMsLibrosApagadoIgualSePuedeSolicitar() {   // fase 5: no hay llamada HTTP a ms-libros
+        prepararSolicitud(alumno, libro(true), 1);
+        guardadoAsignaCodigo(100);
 
-        assertThatThrownBy(() -> service.solicitar(2, ISBN)).isInstanceOf(ServicioNoDisponibleException.class);
-        verify(prestamoRepository, never()).saveAndFlush(any());
+        assertThat(service.solicitar(2, ISBN).codigoRecojo()).isEqualTo("R-000001");
     }
 
     @Test
-    void cp13_otraSolicitudTomoElUltimoEjemplar() {
-        prepararSolicitud(alumno, libro(1));
-        doThrow(new ReglaNegocioException("RN03", "El libro no tiene ejemplares disponibles"))
-                .when(libroGateway).descontarStock(1);
-
-        assertThatThrownBy(() -> service.solicitar(2, ISBN)).extracting("codigo").isEqualTo("RN03");
-        verify(prestamoRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void siFallaElGuardadoSeReponeElStock() {   // compensación
-        prepararSolicitud(alumno, libro(3));
-        when(prestamoRepository.saveAndFlush(any(Prestamo.class)))
-                .thenThrow(new DataIntegrityViolationException("uk_pre_en_curso_lector_libro"));
-
-        assertThatThrownBy(() -> service.solicitar(2, ISBN)).extracting("codigo").isEqualTo("SOLICITUD_DUPLICADA");
-        verify(libroGateway).reponerStock(1);
-        verify(eventos, never()).publishEvent(any(Object.class));
-    }
-
-    @Test
-    void siFallaElGuardadoPorOtroErrorTambienSeReponeYSePropaga() {
-        prepararSolicitud(alumno, libro(3));
+    void siFallaElGuardadoNoSeAvisaNada() {   // @Transactional deshace todo: ya no hay stock remoto que compensar
+        prepararSolicitud(alumno, libro(true), 0);
         when(prestamoRepository.saveAndFlush(any(Prestamo.class))).thenThrow(new IllegalStateException("bd"));
 
         assertThatThrownBy(() -> service.solicitar(2, ISBN)).isInstanceOf(IllegalStateException.class);
-        verify(libroGateway).reponerStock(1);
+        verifyNoInteractions(eventos);
     }
 
     // ---------- Cancelar (el lector) ----------
@@ -276,7 +313,7 @@ class PrestamoServiceTest {
         service.cancelar(50, 2);
 
         assertThat(s.getEstado()).isEqualTo(EstadoPrestamo.CANCELADO);
-        verify(libroGateway).reponerStock(1);
+        assertThat(ejemplares().libCodigo()).isEqualTo(1);   // ms-libros se entera de que quedó un ejemplar libre
     }
 
     @Test
@@ -284,7 +321,7 @@ class PrestamoServiceTest {
         when(prestamoRepository.findById(50)).thenReturn(Optional.of(solicitud(AHORA.minusHours(1))));
 
         assertThatThrownBy(() -> service.cancelar(50, 99)).isInstanceOf(AccesoDenegadoException.class);
-        verify(libroGateway, never()).reponerStock(anyInt());
+        verifyNoInteractions(eventos);
     }
 
     @Test
@@ -300,7 +337,7 @@ class PrestamoServiceTest {
     void buscarPorCodigoMuestraDatosDelLector() {
         when(prestamoRepository.findByCodigoRecojo("R-000001")).thenReturn(Optional.of(solicitud(AHORA.minusHours(2))));
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
+        when(libroRepository.findById(1)).thenReturn(Optional.of(libro(true)));
 
         RecojoResponse d = service.buscarPorCodigoRecojo("R-000001");
 
@@ -313,7 +350,7 @@ class PrestamoServiceTest {
     void buscarSolicitudVencidaNoEsVigente() {
         when(prestamoRepository.findByCodigoRecojo("R-000001")).thenReturn(Optional.of(solicitud(AHORA.minusHours(49))));
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
+        when(libroRepository.findById(1)).thenReturn(Optional.of(libro(true)));
 
         assertThat(service.buscarPorCodigoRecojo("R-000001").vigente()).isFalse();
     }
@@ -335,7 +372,7 @@ class PrestamoServiceTest {
     void cp21_entregaConDniActivaElPrestamoSinDescontarStock() {
         Prestamo p = solicitud(AHORA.minusHours(5));
         prepararEntrega(p, alumno);
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
+        when(libroRepository.findById(1)).thenReturn(Optional.of(libro(true)));
 
         PrestamoResponse r = service.entregar(50, "70000002", 1);
 
@@ -343,10 +380,9 @@ class PrestamoServiceTest {
         assertThat(r.fechaPrestamo()).isEqualTo(AHORA);
         assertThat(r.fechaVencimiento()).isEqualTo(HOY.plusDays(7));   // RN02: el plazo corre desde la entrega
         assertThat(p.getUsuCodigoBibliotecario()).isEqualTo(1);
-        verify(libroGateway, never()).descontarStock(anyInt());
-        ArgumentCaptor<EventoNotificacion> evento = ArgumentCaptor.forClass(EventoNotificacion.class);
-        verify(eventos).publishEvent(evento.capture());
-        assertThat(evento.getValue().tipo()).isEqualTo(TipoEvento.PRESTAMO_REGISTRADO);
+        // Entregar no cambia cuántos ejemplares están en uso: el ejemplar ya estaba apartado
+        assertThat(avisos()).containsExactly(TipoEvento.PRESTAMO_REGISTRADO);
+        assertThat(publicados()).noneMatch(EventoEjemplares.class::isInstance);
     }
 
     @Test
@@ -355,7 +391,7 @@ class PrestamoServiceTest {
         p.setUsuCodigo(2);
         LectorDto doc = new LectorDto(2, "2020000003", "70000003", "Luis", "Paz", "luis@gmail.com", "DOCENTE", true);
         prepararEntrega(p, doc);
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
+        when(libroRepository.findById(1)).thenReturn(Optional.of(libro(true)));
 
         assertThat(service.entregar(50, "2020000003", 1).fechaVencimiento()).isEqualTo(HOY.plusDays(14));
     }
@@ -411,7 +447,7 @@ class PrestamoServiceTest {
     private void prepararDevolucion(Prestamo p) {
         when(prestamoRepository.findById(50)).thenReturn(Optional.of(p));
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro(2));
+        when(libroRepository.findById(1)).thenReturn(Optional.of(libro(true)));
     }
 
     @Test
@@ -423,9 +459,9 @@ class PrestamoServiceTest {
         assertThat(r.estado()).isEqualTo("DEVUELTO");
         assertThat(r.diasRetraso()).isZero();
         assertThat(r.habilitadoDesde()).isNull();
-        verify(libroGateway).reponerStock(1);
         verify(sancionRepository, never()).saveAndFlush(any());
-        verify(eventos, times(1)).publishEvent(any(Object.class));
+        assertThat(avisos()).containsExactly(TipoEvento.DEVOLUCION_REGISTRADA);
+        assertThat(ejemplares().libCodigo()).isEqualTo(1);
     }
 
     @Test
@@ -440,10 +476,7 @@ class PrestamoServiceTest {
         verify(sancionRepository).saveAndFlush(sancion.capture());
         assertThat(sancion.getValue().getFechaInicio()).isEqualTo(HOY);
         assertThat(sancion.getValue().getFechaFin()).isEqualTo(HOY.plusDays(3));
-        ArgumentCaptor<EventoNotificacion> publicados = ArgumentCaptor.forClass(EventoNotificacion.class);
-        verify(eventos, times(2)).publishEvent(publicados.capture());
-        List<TipoEvento> tipos = publicados.getAllValues().stream().map(EventoNotificacion::tipo).toList();
-        assertThat(tipos).containsExactly(TipoEvento.DEVOLUCION_REGISTRADA, TipoEvento.SANCION_GENERADA);
+        assertThat(avisos()).containsExactly(TipoEvento.DEVOLUCION_REGISTRADA, TipoEvento.SANCION_GENERADA);
     }
 
     @Test
@@ -465,7 +498,7 @@ class PrestamoServiceTest {
         assertThatThrownBy(() -> service.registrarDevolucion(50))
                 .hasMessageContaining("DEVUELTO")
                 .extracting("codigo").isEqualTo("PRESTAMO_NO_ACTIVO");
-        verify(libroGateway, never()).reponerStock(anyInt());
+        verifyNoInteractions(eventos);
     }
 
     @Test
@@ -480,14 +513,5 @@ class PrestamoServiceTest {
         when(prestamoRepository.findById(999)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.registrarDevolucion(999)).isInstanceOf(RecursoNoEncontradoException.class);
-    }
-
-    @Test
-    void devolucionConMsLibrosCaidoLanza503() {   // RNF07: @Transactional deshace lo guardado
-        prepararDevolucion(prestamoActivo(HOY));
-        doThrow(new ServicioNoDisponibleException("caído")).when(libroGateway).reponerStock(1);
-
-        assertThatThrownBy(() -> service.registrarDevolucion(50)).isInstanceOf(ServicioNoDisponibleException.class);
-        verify(eventos, never()).publishEvent(any(Object.class));
     }
 }

@@ -7,7 +7,9 @@ public enum TipoEvento {
     DEVOLUCION_REGISTRADA("devolucion.registrada"),
     SANCION_GENERADA("sancion.generada"),
     RESERVA_REGISTRADA("reserva.registrada"),
-    RESERVA_VENCIDA("reserva.vencida");
+    RESERVA_VENCIDA("reserva.vencida"),
+    // Para ms-libros (no lo escucha ms-notificaciones): ejemplares en uso de un libro
+    EJEMPLARES_ACTUALIZADOS("ejemplares.actualizados");
 
     private final String routingKey;
 

@@ -6,7 +6,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.edu.unu.biblioteca.prestamos.event.PublicadorEventos;
-import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
 import pe.edu.unu.biblioteca.prestamos.service.TareasService;
 
 import java.util.List;
@@ -30,7 +29,7 @@ class TareasProgramadasTest {
     @Test
     void siLaPrimeraSolicitudFallaLaSegundaIgualSeProcesa() {
         when(tareasService.solicitudesPorVencer()).thenReturn(List.of(1, 2));
-        doThrow(new ServicioNoDisponibleException("ms-libros caído")).when(tareasService).vencerSolicitud(1);
+        doThrow(new IllegalStateException("BD no disponible")).when(tareasService).vencerSolicitud(1);
 
         assertThatCode(() -> tareas.vencerSolicitudes()).doesNotThrowAnyException();
 
@@ -40,7 +39,7 @@ class TareasProgramadasTest {
     @Test
     void siUnRecordatorioFallaLosDemasSiguen() {
         when(tareasService.prestamosQueVencenManana()).thenReturn(List.of(8, 9));
-        doThrow(new ServicioNoDisponibleException("ms-usuarios caído")).when(tareasService).recordarVencimiento(8);
+        doThrow(new IllegalStateException("BD no disponible")).when(tareasService).recordarVencimiento(8);
 
         tareas.recordarVencimientos();
 

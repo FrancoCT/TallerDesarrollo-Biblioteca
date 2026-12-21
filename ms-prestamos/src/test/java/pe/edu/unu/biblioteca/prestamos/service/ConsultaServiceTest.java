@@ -5,16 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import pe.edu.unu.biblioteca.prestamos.client.dto.LibroDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LectorDto;
 import pe.edu.unu.biblioteca.prestamos.dto.LibroMasPrestadoResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.MisPrestamosResponse;
 import pe.edu.unu.biblioteca.prestamos.dto.VencidoResponse;
 import pe.edu.unu.biblioteca.prestamos.entity.*;
 import pe.edu.unu.biblioteca.prestamos.exception.DatoInvalidoException;
-import pe.edu.unu.biblioteca.prestamos.exception.ServicioNoDisponibleException;
-import pe.edu.unu.biblioteca.prestamos.gateway.LibroGateway;
 import pe.edu.unu.biblioteca.prestamos.lector.LectorService;
+import pe.edu.unu.biblioteca.prestamos.repository.LibroCopiaRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.LibroMasPrestado;
 import pe.edu.unu.biblioteca.prestamos.repository.PrestamoRepository;
 import pe.edu.unu.biblioteca.prestamos.repository.SancionRepository;
@@ -37,17 +35,22 @@ class ConsultaServiceTest {
     @Mock PrestamoRepository prestamoRepository;
     @Mock SancionRepository sancionRepository;
     @Mock LectorService lectores;
-    @Mock LibroGateway libroGateway;
+    @Mock LibroCopiaRepository libroRepository;
 
     ConsultaService service;
 
     final LectorDto alumno = new LectorDto(2, "2021000002", "70000002", "Ana", "Ríos", "ana@gmail.com", "ALUMNO", true);
-    final LibroDto libro1 = new LibroDto(1, "9786071503145", "Ingeniería del software", "Pressman", "EST-01-A", 3, 1, true);
+    final LibroCopia libro1 = new LibroCopia();
+
+    {
+        libro1.setLibCodigo(1);
+        libro1.setTitulo("Ingeniería del software");
+    }
 
     @BeforeEach
     void setUp() {
         service = new ConsultaService(prestamoRepository, sancionRepository,
-                lectores, libroGateway, clock);
+                lectores, libroRepository, clock);
     }
 
     private Prestamo prestamo(int codigo, int usuCodigo, LocalDate vencimiento, EstadoPrestamo estado) {
@@ -85,7 +88,7 @@ class ConsultaServiceTest {
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(2)).thenReturn(List.of(solicitado, activo, devuelto));
         when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of(s));
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro1);
+        when(libroRepository.findAllById(any())).thenReturn(List.of(libro1));
 
         MisPrestamosResponse r = service.misPrestamos(2);
 
@@ -103,12 +106,12 @@ class ConsultaServiceTest {
     }
 
     @Test
-    void siMsLibrosNoRespondeLaConsultaSeMuestraSinTitulo() {
+    void unLibroQueNoEstaEnLaCopiaSeMuestraSinTitulo() {
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
         when(prestamoRepository.findByUsuCodigoOrderByFechaSolicitudDesc(2))
                 .thenReturn(List.of(prestamo(10, 2, HOY.minusDays(1), EstadoPrestamo.ACTIVO)));
         when(sancionRepository.findByUsuCodigoOrderByFechaInicioDesc(2)).thenReturn(List.of());
-        when(libroGateway.obtenerPorId(1)).thenThrow(new ServicioNoDisponibleException("caído"));
+        when(libroRepository.findAllById(any())).thenReturn(List.of());
 
         MisPrestamosResponse r = service.misPrestamos(2);
 
@@ -122,7 +125,7 @@ class ConsultaServiceTest {
         when(prestamoRepository.findByEstadoAndFechaVencimientoBeforeOrderByFechaVencimientoAsc(EstadoPrestamo.ACTIVO, HOY))
                 .thenReturn(List.of(prestamo(5, 2, HOY.minusDays(5), EstadoPrestamo.ACTIVO),
                         prestamo(6, 2, HOY.minusDays(1), EstadoPrestamo.ACTIVO)));
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro1);
+        when(libroRepository.findAllById(any())).thenReturn(List.of(libro1));
         when(lectores.obtenerPorId(2)).thenReturn(alumno);
 
         List<VencidoResponse> r = service.vencidos();
@@ -146,7 +149,7 @@ class ConsultaServiceTest {
         when(fila.getVeces()).thenReturn(4L);
         when(prestamoRepository.librosMasPrestados(HOY.minusDays(30).atStartOfDay(), HOY.plusDays(1).atStartOfDay()))
                 .thenReturn(List.of(fila));
-        when(libroGateway.obtenerPorId(1)).thenReturn(libro1);
+        when(libroRepository.findAllById(any())).thenReturn(List.of(libro1));
 
         List<LibroMasPrestadoResponse> r = service.masPrestados(HOY.minusDays(30), HOY);
 

@@ -33,7 +33,7 @@ public class EventoSalida {
     @Column(name = "EvsRoutingKey", nullable = false, length = 40)
     private String routingKey;
 
-    // JSON del EventoNotificacion
+    // JSON del evento (EventoNotificacion o EventoEjemplares)
     @Column(name = "EvsPayload", nullable = false, length = 2000)
     private String payload;
 

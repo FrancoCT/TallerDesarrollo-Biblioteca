@@ -1,5 +1,7 @@
 package pe.edu.unu.biblioteca.prestamos.lector;
 
+import javax.crypto.SecretKey;
+import pe.edu.unu.biblioteca.prestamos.support.FirmaDePrueba;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessageBuilder;
@@ -10,7 +12,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
-import org.springframework.test.context.ActiveProfiles;
 import pe.edu.unu.biblioteca.prestamos.entity.Lector;
 import pe.edu.unu.biblioteca.prestamos.repository.LectorRepository;
 
@@ -31,7 +32,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 // La copia local del lector se llena SIN llamar a ms-usuarios: con el JWT y con los eventos de RabbitMQ.
 // Usa la BD de Docker (localhost:3309) y RabbitMQ (localhost:5672); borra lo que crea.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("simulado")
 class LectorIntegracionTest {
 
     static final int NUEVO_POR_TOKEN = 9001;
@@ -39,7 +39,7 @@ class LectorIntegracionTest {
 
     @Value("${local.server.port}") int puerto;
     @Value("${eventos.exchange}") String exchange;
-    @Autowired JwtEncoder jwtEncoder;
+    @Autowired SecretKey jwtClave;
     @Autowired LectorRepository repositorio;
     @Autowired RabbitTemplate rabbitTemplate;
 
@@ -61,7 +61,7 @@ class LectorIntegracionTest {
                 .claim("nombre", "Nora Quispe").claim("nombres", "Nora").claim("apellidos", "Quispe")
                 .claim("correo", "nora.quispe@unu.edu.pe")
                 .build();
-        return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+        return FirmaDePrueba.con(jwtClave).encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();
     }
 
