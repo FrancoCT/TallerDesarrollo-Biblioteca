@@ -5,7 +5,7 @@
 // Uso: doble clic en pruebas/TOMAR-EVIDENCIAS.bat   (o: cd pruebas/navegador && node evidencias.mjs)
 import { chromium } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createHmac } from 'node:crypto';
 import path from 'node:path';
@@ -124,8 +124,9 @@ for (const [k, c] of Object.entries(CARPETAS)) {
       .filter((x) => !(SOLO === 'clave-prestamos' && k === 'prestamos' && /gw-prestamos-(sin|con)-clave/.test(x.archivo)));
     continue;
   }
-  rmSync(carpeta, { recursive: true, force: true });
+  // Se vacía la carpeta sin borrarla: si está abierta en el Explorador, borrar la carpeta falla (EBUSY)
   mkdirSync(carpeta, { recursive: true });
+  for (const f of readdirSync(carpeta)) if (!f.startsWith('~$')) rmSync(path.join(carpeta, f), { recursive: true, force: true });
 }
 function guardarManifiestos() {
   for (const [k, c] of Object.entries(CARPETAS)) {

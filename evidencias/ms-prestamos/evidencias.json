@@ -4,202 +4,202 @@
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "KafkaConfig.java: los dos topics de ms-prestamos",
     "descripcion": "prestamos.eventos con retention.ms=60000 (actividad 5) y prestamos.ejemplares con cleanup.policy=compact (actividad 6).",
-    "hora": "9:03:53 a. m."
+    "hora": "10:06:37 a. m."
   },
   {
     "archivo": "02-codigo-espejo.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "EspejoKafka.java: historial y estado compactado",
     "descripcion": "Cada evento confirmado por RabbitMQ va a prestamos.eventos; los ejemplares.actualizados (número absoluto en uso de un libro) también van al topic compactado con la clave libro-N.",
-    "hora": "9:03:55 a. m."
+    "hora": "10:06:42 a. m."
   },
   {
     "archivo": "03-codigo-publicador.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "PublicadorEventos.java: copia en Kafka tras la confirmación de RabbitMQ",
     "descripcion": "El outbox envía a RabbitMQ y, solo si el broker lo confirma, copia el evento en Kafka.",
-    "hora": "9:03:57 a. m."
+    "hora": "10:06:47 a. m."
   },
   {
     "archivo": "04-topic-eventos-retencion.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "Kafka UI: configuración del topic prestamos.eventos",
     "descripcion": "retention.ms = 60000 (1 minuto) y segment.ms = 10000, creados por ms-prestamos.",
-    "hora": "9:04:02 a. m."
+    "hora": "10:06:52 a. m."
   },
   {
     "archivo": "05-topic-ejemplares-compact.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "Kafka UI: configuración del topic prestamos.ejemplares",
     "descripcion": "cleanup.policy = compact: Kafka conserva solo el último número de ejemplares en uso de cada libro (clave libro-N).",
-    "hora": "9:04:06 a. m."
+    "hora": "10:06:57 a. m."
   },
   {
     "archivo": "06-portal-luis.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "Portal: Luis solicita y cancela «The Clean Coder» dos veces",
     "descripcion": "Cuatro operaciones reales en ms-prestamos; cada una actualiza los ejemplares en uso del libro 5.",
-    "hora": "9:04:38 a. m."
+    "hora": "10:08:39 a. m."
   },
   {
     "archivo": "07-mensajes-eventos-llegaron.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "Kafka UI: los eventos en prestamos.eventos",
     "descripcion": "Eventos de solicitud (clave usuario-3) y de ejemplares en uso (clave libro-5).",
-    "hora": "9:04:47 a. m."
+    "hora": "10:08:49 a. m."
   },
   {
     "archivo": "08-ejemplares-antes.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "Kafka UI: prestamos.ejemplares antes de compactar",
     "descripcion": "Los 4 valores de libro-5 (enUso sube y baja) siguen en el segmento abierto.",
-    "hora": "9:04:52 a. m."
+    "hora": "10:08:56 a. m."
   },
   {
     "archivo": "09-consola-ejemplares-antes.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "Consola: prestamos.ejemplares antes de compactar",
     "descripcion": "kafka-console-consumer muestra los 4 offsets de libro-5.",
-    "hora": "9:05:03 a. m."
+    "hora": "10:09:10 a. m."
   },
   {
     "archivo": "10-codigo-rutas.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "application.yml del API Gateway: tabla de rutas",
-    "descripcion": "ms-prestamos recibe /api/prestamos/**; ms-libros /api/libros/** y /api/categorias/**; ms-notificaciones su estado. Estas rutas no exigen X-API-KEY.",
-    "hora": "9:05:29 a. m."
+    "descripcion": "ms-prestamos recibe /api/prestamos/**; ms-libros /api/libros/** y /api/categorias/**; ms-notificaciones su estado. Todas exigen además la cabecera X-API-KEY (paso 2.2).",
+    "hora": "10:10:08 a. m."
   },
   {
     "archivo": "11-gw-rutas.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "Rutas cargadas en el gateway (/actuator/gateway/routes)",
     "descripcion": "El gateway expone en solo lectura su tabla de rutas: los 4 microservicios con su URI interna (de cada predicado se muestran las rutas).",
-    "hora": "9:05:31 a. m."
+    "hora": "10:10:15 a. m."
   },
   {
     "archivo": "12-gw-prestamos.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "GET /api/prestamos/usuario/3 → ms-prestamos",
     "descripcion": "Luis consulta sus préstamos por el puerto 8000; el gateway reenvía la petición (con su JWT) a ms-prestamos.",
-    "hora": "9:05:33 a. m."
+    "hora": "10:10:20 a. m."
   },
   {
     "archivo": "13-gw-vencidos.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "GET /api/prestamos/vencidos → ms-prestamos (bibliotecaria)",
     "descripcion": "Rosa consulta los préstamos vencidos por el gateway.",
-    "hora": "9:05:35 a. m."
+    "hora": "10:10:25 a. m."
   },
   {
     "archivo": "14-gw-libros.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "GET /api/libros?q=refactoring → ms-libros",
     "descripcion": "Enrutamiento de los demás: el catálogo llega a ms-libros.",
-    "hora": "9:05:37 a. m."
+    "hora": "10:10:30 a. m."
   },
   {
     "archivo": "15-gw-notificaciones.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "GET /api/notificaciones/salud → ms-notificaciones",
     "descripcion": "ms-notificaciones no tiene API propia: el gateway reescribe la ruta a /actuator/health.",
-    "hora": "9:05:40 a. m."
+    "hora": "10:10:36 a. m."
   },
   {
     "archivo": "16-codigo-503.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "ManejadorServicioCaido.java: servicio apagado → 503",
     "descripcion": "Si el microservicio de una ruta no responde, el gateway devuelve 503 Service Unavailable con un mensaje claro en vez de un 500.",
-    "hora": "9:05:42 a. m."
+    "hora": "10:10:40 a. m."
   },
   {
     "archivo": "17-gw-prestamos-caido.png",
     "seccion": "API Gateway · Enrutamiento",
     "titulo": "ms-prestamos apagado → 503 Service Unavailable",
     "descripcion": "Con ms-prestamos detenido, la ruta responde 503 con el nombre del servicio caído.",
-    "hora": "9:05:47 a. m."
+    "hora": "10:10:50 a. m."
   },
   {
     "archivo": "18-codigo-jwt-reglas.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "application.yml: reglas del JWT Authorizer para ms-prestamos",
     "descripcion": "Todo /api/prestamos/** exige un JWT válido; vencidos, reportes, mostrador, entrega y devolución exigen además rol BIBLIOTECARIO.",
-    "hora": "9:05:52 a. m."
+    "hora": "10:10:59 a. m."
   },
   {
     "archivo": "19-jwt-sin-token-401.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "Sin token → 401 Unauthorized",
     "descripcion": "GET /api/prestamos/usuario/3 sin Authorization: el gateway la detiene y no llega a ms-prestamos.",
-    "hora": "9:05:54 a. m."
+    "hora": "10:11:03 a. m."
   },
   {
     "archivo": "20-jwt-lector-403.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "Luis (DOCENTE) pide los préstamos vencidos → 403",
     "descripcion": "Token válido pero sin permiso: la lista de préstamos vencidos es solo para el bibliotecario.",
-    "hora": "9:05:56 a. m."
+    "hora": "10:11:08 a. m."
   },
   {
     "archivo": "21-jwt-vencido.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "Token vencido (exp en el pasado)",
     "descripcion": "Token de prueba firmado con la clave correcta, con los datos de Luis, pero cuyo exp pasó hace una hora.",
-    "hora": "9:05:58 a. m."
+    "hora": "10:11:13 a. m."
   },
   {
     "archivo": "22-jwt-vencido-401.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "Token vencido → 401 \"El token ha expirado\"",
     "descripcion": "La firma es válida, pero el Authorizer revisa exp y lo rechaza.",
-    "hora": "9:06:00 a. m."
+    "hora": "10:11:18 a. m."
   },
   {
     "archivo": "23-jwt-alg-none-401.png",
     "seccion": "JWT Authorizer en el gateway (documento 12)",
     "titulo": "Ataque \"alg: none\": token sin firma → 401",
     "descripcion": "Un token con \"alg\": \"none\" y rol BIBLIOTECARIO no tiene firma: el Authorizer solo acepta HS256 y lo rechaza.",
-    "hora": "9:06:02 a. m."
+    "hora": "10:11:24 a. m."
   },
   {
     "archivo": "24-ejemplares-despues.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "Kafka UI: prestamos.ejemplares después de compactar",
     "descripcion": "De los 4 valores de libro-5 solo queda el último (enUso vigente). Los de libro-8 siguen en el segmento abierto.",
-    "hora": "9:06:18 a. m."
+    "hora": "10:11:44 a. m."
   },
   {
     "archivo": "25-consola-ejemplares-despues.png",
     "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
     "titulo": "Consola: prestamos.ejemplares después de compactar",
     "descripcion": "kafka-console-consumer confirma que para libro-5 solo queda el último valor.",
-    "hora": "9:06:29 a. m."
+    "hora": "10:11:56 a. m."
   },
   {
     "archivo": "26-mensajes-eventos-borrados.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "Kafka UI: prestamos.eventos vacío tras el minuto",
-    "descripcion": "Los mensajes se borraron solos 137 s después de llegar, sin que nadie los leyera.",
-    "hora": "9:07:04 a. m."
+    "descripcion": "Los mensajes se borraron solos 205 s después de llegar, sin que nadie los leyera.",
+    "hora": "10:12:15 a. m."
   },
   {
     "archivo": "27-consola-offsets.png",
     "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
     "titulo": "Consola: primer offset = siguiente offset → 0 mensajes",
     "descripcion": "En cada partición el primer offset que queda es igual al siguiente a escribir: no queda ningún mensaje retenido.",
-    "hora": "9:07:11 a. m."
+    "hora": "10:12:28 a. m."
   },
   {
     "archivo": "28-gw-prestamos-sin-clave-403.png",
     "seccion": "API Gateway · X-API-KEY en las rutas de ms-prestamos",
     "titulo": "GET /api/prestamos/usuario/3 sin X-API-KEY → 403 Forbidden",
     "descripcion": "Luis envía su JWT válido pero no la cabecera X-API-KEY: el gateway la rechaza con 403 antes de revisar el token y la petición no llega a ms-prestamos.",
-    "hora": "9:57:40 a. m."
+    "hora": "10:12:34 a. m."
   },
   {
     "archivo": "29-gw-prestamos-con-clave-200.png",
     "seccion": "API Gateway · X-API-KEY en las rutas de ms-prestamos",
     "titulo": "La misma petición con X-API-KEY: clave2026 → 200 OK",
     "descripcion": "Con la cabecera X-API-KEY: clave2026 y el mismo JWT, el gateway enruta a ms-prestamos y devuelve los préstamos de Luis.",
-    "hora": "9:57:41 a. m."
+    "hora": "10:12:40 a. m."
   }
 ]
