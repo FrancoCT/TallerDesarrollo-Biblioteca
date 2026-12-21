@@ -386,3 +386,60 @@ docker exec rediseno-kafka-1 /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-ser
   primer offset = siguiente offset en los dos, es decir, 0 retenidos.
 - La simulación del navegador, ensayada sin ventanas (`HEADLESS=1`), terminó con «VERIFICADO»: los mensajes se borraron en unos 95 s.
 - Maven: ms-usuarios 94/94 y ms-prestamos 132/132, con la cobertura mínima cumplida.
+
+## Actividad 6 (Kafka): log compaction
+
+Enunciado: *crear un topic con `cleanup.policy=compact`, publicar varios valores para la misma clave y confirmar que
+solo queda el último valor.* Se agrega un topic **de estado** a cada servicio, además del historial de la actividad 5:
+
+| Topic | Servicio | Clave | Valor que se conserva |
+|---|---|---|---|
+| `usuarios.estado` | ms-usuarios | `usuario-N` | el último `UsuarioEvento` de la cuenta (estado completo, sin contraseña) |
+| `prestamos.ejemplares` | ms-prestamos | `libro-N` | el último `ejemplares.actualizados` del libro (número absoluto en uso) |
+
+- `cleanup.policy=compact`, 1 partición, `segment.ms=10000`, `min.cleanable.dirty.ratio=0.01`, `min.compaction.lag.ms=0`.
+- **Comprobado en vivo:** Kafka nunca compacta el segmento activo. El segmento se cierra cuando llega un mensaje
+  después de los 10 s; recién entonces el *log cleaner* deja un solo valor por clave. Ejemplo real: los 4 valores de
+  `usuario-8` (offsets 3–6) quedaron en uno solo (offset 6, `activo=false`).
+- Las pruebas de Maven escriben en topics `pruebas.*` (`src/test/resources/config/application.properties`), así no
+  dejan usuarios de prueba para siempre en un topic compactado.
+
+## API Gateway (documento 11)
+
+Nuevo microservicio **`api-gateway`** (Spring Cloud Gateway 2025.1, WebFlux) en el **puerto 8000**:
+
+| Función | Cómo |
+|---|---|
+| Enrutamiento | `/api/auth/**`, `/api/usuarios/**` → ms-usuarios; `/api/prestamos/**` → ms-prestamos; `/api/libros/**`, `/api/categorias/**` → ms-libros; `/api/notificaciones/salud` → `/actuator/health` de ms-notificaciones |
+| Seguridad (paso 2.2) | `FiltroApiKey`: las rutas de ms-usuarios y `/api/gateway/**` exigen `X-API-KEY: clave2026`; sin ella → **403 Forbidden** |
+| Agregación (paso 2.3) | `GET /api/gateway/usuarios/{id}/perfil-completo`: consulta en paralelo ms-usuarios y ms-prestamos y devuelve un solo JSON |
+| Degradación (paso 3.2) | si ms-prestamos está caído o tarda más de 3 s → `"prestamos": "No disponible temporalmente"` (200, no 500) |
+| Servicio caído | una ruta hacia un servicio apagado responde **503** con el nombre del servicio (`ManejadorServicioCaido`) |
+| Tabla de rutas | `GET /actuator/gateway/routes` (solo lectura) |
+
+El portal sigue entrando por nginx (8080); el gateway es la puerta para clientes externos (curl, Postman, otras apps).
+
+### JWT Authorizer (documento 12)
+
+ms-usuarios firma el token al hacer login (HS256, `iss=ms-usuarios`, `sub` = código del usuario, `rol`); el
+gateway lo valida en `FiltroJwt` **antes** de enrutar a cualquier servicio, con el mismo `JWT_SECRETO`:
+
+| Caso | Respuesta del gateway |
+|---|---|
+| Sin `Authorization: Bearer` (salvo `/api/auth/**` y `/api/notificaciones/salud`) | **401** |
+| Firma alterada, token vencido, otro emisor, `alg: none` | **401** |
+| Rol sin permiso (reglas `gateway.jwt.solo-bibliotecario`, p. ej. un DOCENTE en `/api/prestamos/vencidos`) | **403** |
+| Token válido | pasa, y el gateway añade `X-User-Id` y `X-User-Role` (borra las que envíe el cliente) |
+
+### Evidencias (capturas y Word)
+
+**Doble clic en `pruebas/TOMAR-EVIDENCIAS.bat`** (unos 8 minutos): Chrome usa el portal y Kafka UI, hace las
+peticiones reales al gateway con curl y guarda las capturas por separado en `evidencias/ms-usuarios/` y
+`evidencias/ms-prestamos/`; al final arma `Evidencias-ms-usuarios.docx` y `Evidencias-ms-prestamos.docx`.
+
+| ms-usuarios | ms-prestamos |
+|---|---|
+| Kafka act. 5: código, `retention.ms`, mensajes y topic vacío al minuto | Kafka act. 5: código, `retention.ms`, mensajes y topic vacío al minuto |
+| Kafka act. 6: `usuarios.estado` antes y después de compactar | Kafka act. 6: `prestamos.ejemplares` antes y después de compactar |
+| Gateway paso 3: sin clave 403, con clave 200, agregado, ms-prestamos apagado → degradación | Gateway: rutas, enrutamiento a ms-prestamos, ms-libros y ms-notificaciones, ms-prestamos apagado → 503 |
+| JWT: login, token decodificado, sin token 401, escalado 403, token manipulado 401 | JWT: sin token 401, lector en ruta de bibliotecario 403, token vencido 401, `alg: none` 401 |

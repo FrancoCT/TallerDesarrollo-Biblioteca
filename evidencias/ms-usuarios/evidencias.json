@@ -1,0 +1,233 @@
+[
+  {
+    "archivo": "01-codigo-kafkaconfig.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "KafkaConfig.java: los dos topics de ms-usuarios",
+    "descripcion": "usuarios.eventos con retention.ms=60000 y segment.ms=10000 (actividad 5) y usuarios.estado con cleanup.policy=compact (actividad 6). ms-usuarios los crea al arrancar.",
+    "hora": "9:00:40 a. m."
+  },
+  {
+    "archivo": "02-codigo-publicador.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "PublicadorUsuarios.java: copia de cada evento en Kafka",
+    "descripcion": "Después de publicar en RabbitMQ, cada UsuarioEvento se copia con la clave usuario-N en el historial (publicar) y en el topic compactado (publicarEstado). Los eventos cuenta.* no se copian porque llevan el código de verificación.",
+    "hora": "9:00:42 a. m."
+  },
+  {
+    "archivo": "03-codigo-properties.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "application.properties: configuración de Kafka en ms-usuarios",
+    "descripcion": "Nombres de los topics, retención de 60 000 ms y productor idempotente con acks=all. Si Kafka no responde, el servicio no se bloquea (max.block.ms=2000).",
+    "hora": "9:00:44 a. m."
+  },
+  {
+    "archivo": "04-topic-eventos-retencion.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Kafka UI: configuración del topic usuarios.eventos",
+    "descripcion": "retention.ms = 60000 (1 minuto) y segment.ms = 10000, creados por ms-usuarios.",
+    "hora": "9:00:49 a. m."
+  },
+  {
+    "archivo": "05-consola-configs-eventos.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Consola: kafka-configs.sh confirma la retención",
+    "descripcion": "La misma configuración leída directamente del broker.",
+    "hora": "9:00:55 a. m."
+  },
+  {
+    "archivo": "06-topic-estado-compact.png",
+    "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
+    "titulo": "Kafka UI: configuración del topic usuarios.estado",
+    "descripcion": "cleanup.policy = compact: Kafka conserva solo el último valor de cada clave usuario-N. 1 partición, segment.ms = 10000 y min.cleanable.dirty.ratio = 0.01.",
+    "hora": "9:00:59 a. m."
+  },
+  {
+    "archivo": "07-portal-pedro.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Portal: Rosa activa y desactiva a Pedro dos veces",
+    "descripcion": "Cuatro cambios reales en ms-usuarios (PATCH /api/usuarios/8/estado). Pedro termina inactivo, como estaba.",
+    "hora": "9:01:23 a. m."
+  },
+  {
+    "archivo": "08-mensajes-eventos-llegaron.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Kafka UI: los 4 eventos en usuarios.eventos",
+    "descripcion": "Los eventos USUARIO_ACTUALIZADO / USUARIO_DESACTIVADO con clave usuario-8, todos en la misma partición.",
+    "hora": "9:01:32 a. m."
+  },
+  {
+    "archivo": "09-estado-antes.png",
+    "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
+    "titulo": "Kafka UI: usuarios.estado antes de compactar",
+    "descripcion": "Los 4 valores de usuario-8 (activo true/false/true/false) siguen en el segmento abierto: Kafka no compacta el segmento activo.",
+    "hora": "9:01:37 a. m."
+  },
+  {
+    "archivo": "10-consola-estado-antes.png",
+    "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
+    "titulo": "Consola: usuarios.estado antes de compactar",
+    "descripcion": "kafka-console-consumer muestra los 4 offsets de usuario-8.",
+    "hora": "9:01:48 a. m."
+  },
+  {
+    "archivo": "11-codigo-gateway-yml.png",
+    "seccion": "API Gateway · Código",
+    "titulo": "application.yml del API Gateway: rutas y X-API-KEY",
+    "descripcion": "Spring Cloud Gateway en el puerto 8000. La ruta ms-usuarios (/api/auth/**, /api/usuarios/**) y el endpoint agregado (/api/gateway/**) exigen X-API-KEY: clave2026.",
+    "hora": "9:02:10 a. m."
+  },
+  {
+    "archivo": "12-codigo-filtro-apikey.png",
+    "seccion": "API Gateway · Código",
+    "titulo": "FiltroApiKey.java: sin X-API-KEY válida responde 403",
+    "descripcion": "Filtro que corre antes del enrutamiento: si la ruta está protegida y la cabecera falta o no coincide, responde 403 Forbidden y la petición no llega a ms-usuarios.",
+    "hora": "9:02:12 a. m."
+  },
+  {
+    "archivo": "13-codigo-agregado.png",
+    "seccion": "API Gateway · Código",
+    "titulo": "PerfilCompletoController.java: agregación y degradación elegante",
+    "descripcion": "Consulta en paralelo ms-usuarios y ms-prestamos (Mono.zip). Si ms-prestamos falla, onErrorResume hace de try/except y se responde \"No disponible temporalmente\" en lugar de un 500.",
+    "hora": "9:02:15 a. m."
+  },
+  {
+    "archivo": "14-gw-sin-clave.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "Sin X-API-KEY → 403 Forbidden",
+    "descripcion": "El login a ms-usuarios por el gateway sin la cabecera X-API-KEY es bloqueado con 403 y no llega al servicio.",
+    "hora": "9:02:17 a. m."
+  },
+  {
+    "archivo": "15-gw-clave-mala.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "X-API-KEY equivocada → 403 Forbidden",
+    "descripcion": "Con una clave distinta de clave2026 también se bloquea.",
+    "hora": "9:02:19 a. m."
+  },
+  {
+    "archivo": "16-gw-con-clave.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "Con X-API-KEY: clave2026 → 200 OK",
+    "descripcion": "Con la clave correcta el gateway enruta a ms-usuarios (puerto 8081 interno) y el login responde el token JWT.",
+    "hora": "9:02:21 a. m."
+  },
+  {
+    "archivo": "17-gw-ruta-usuario.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "Enrutamiento: GET /api/usuarios/3 → ms-usuarios",
+    "descripcion": "Consulta de un usuario (Luis) enrutada a ms-usuarios a través del gateway.",
+    "hora": "9:02:23 a. m."
+  },
+  {
+    "archivo": "18-gw-agregado-ok.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "Endpoint agregado: usuario + préstamos en un solo JSON",
+    "descripcion": "GET /api/gateway/usuarios/3/perfil-completo consulta simultáneamente ms-usuarios y ms-prestamos y devuelve un único objeto (listas largas recortadas en la captura).",
+    "hora": "9:02:25 a. m."
+  },
+  {
+    "archivo": "19-docker-stop-prestamos.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "ms-prestamos apagado intencionalmente",
+    "descripcion": "Se detiene el contenedor de ms-prestamos; ms-usuarios sigue arriba.",
+    "hora": "9:02:30 a. m."
+  },
+  {
+    "archivo": "20-gw-degradado.png",
+    "seccion": "API Gateway · Paso 3: X-API-KEY y degradación elegante",
+    "titulo": "ms-prestamos apagado → degradación elegante (200)",
+    "descripcion": "El mismo endpoint agregado NO responde 500: devuelve los datos del usuario y \"prestamos\": \"No disponible temporalmente\".",
+    "hora": "9:02:35 a. m."
+  },
+  {
+    "archivo": "21-codigo-jwt-authorizer.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "FiltroJwt.java: el JWT Authorizer del gateway",
+    "descripcion": "Extrae el token de Authorization: Bearer, verifica la firma HS256, el vencimiento (exp), el emisor (iss) y el rol. Falla → 401 o 403; válido → agrega X-User-Id y X-User-Role y reenvía.",
+    "hora": "9:02:41 a. m."
+  },
+  {
+    "archivo": "22-codigo-jwt-config.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "application.yml: configuración del JWT Authorizer",
+    "descripcion": "Clave compartida con ms-usuarios (quien firma), emisor esperado, rutas públicas (login) y acciones que exigen rol BIBLIOTECARIO.",
+    "hora": "9:02:43 a. m."
+  },
+  {
+    "archivo": "23-jwt-login.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Paso 2 · Emisión: Luis inicia sesión y recibe su JWT",
+    "descripcion": "ms-usuarios (el emisor) responde el access token firmado con HS256. En la captura el token se muestra acortado.",
+    "hora": "9:02:45 a. m."
+  },
+  {
+    "archivo": "24-jwt-decodificado.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "El JWT de Luis: Header.Payload.Signature",
+    "descripcion": "Header con alg HS256; payload con sub=3, rol=DOCENTE, iss=ms-usuarios y exp. El payload solo está codificado en Base64Url, no cifrado: no lleva la contraseña.",
+    "hora": "9:02:47 a. m."
+  },
+  {
+    "archivo": "25-jwt-perfil-200.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Paso 2 · Acceso normal: su perfil con el token → 200 OK",
+    "descripcion": "GET /api/usuarios/3 con el token de Luis: el Authorizer lo valida y la petición llega a ms-usuarios.",
+    "hora": "9:02:49 a. m."
+  },
+  {
+    "archivo": "26-jwt-sin-token-401.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Sin token → 401 Unauthorized",
+    "descripcion": "La misma consulta sin Authorization se detiene en el gateway con 401.",
+    "hora": "9:02:51 a. m."
+  },
+  {
+    "archivo": "27-jwt-escalado-403.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Paso 3 · Escalado de privilegios: Luis intenta activar a Pedro → 403",
+    "descripcion": "Con su token válido de DOCENTE, Luis intenta una acción de bibliotecario (PATCH /api/usuarios/8/estado). El Authorizer la bloquea con 403 Forbidden.",
+    "hora": "9:02:53 a. m."
+  },
+  {
+    "archivo": "28-jwt-manipulado.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Paso 4 · Token manipulado: rol DOCENTE → BIBLIOTECARIO",
+    "descripcion": "Se decodifica el payload, se cambia el rol y se vuelve a codificar en Base64Url. La firma es la original: ya no corresponde al nuevo payload.",
+    "hora": "9:02:55 a. m."
+  },
+  {
+    "archivo": "29-jwt-manipulado-401.png",
+    "seccion": "JWT Authorizer en el gateway (documento 12)",
+    "titulo": "Paso 4 · El token manipulado → 401 Unauthorized",
+    "descripcion": "El Authorizer recalcula la firma y no coincide: responde 401 \"Token inválido o manipulado\" y Pedro no cambia.",
+    "hora": "9:02:57 a. m."
+  },
+  {
+    "archivo": "30-estado-despues.png",
+    "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
+    "titulo": "Kafka UI: usuarios.estado después de compactar",
+    "descripcion": "De los 4 valores de usuario-8 solo queda el último (USUARIO_DESACTIVADO, activo=false): los offsets anteriores desaparecieron. Los 2 valores de Jorge (usuario-6) siguen porque están en el segmento abierto.",
+    "hora": "9:03:14 a. m."
+  },
+  {
+    "archivo": "31-consola-estado-despues.png",
+    "seccion": "Kafka · Actividad 6: log compaction (cleanup.policy=compact)",
+    "titulo": "Consola: usuarios.estado después de compactar",
+    "descripcion": "kafka-console-consumer confirma que para usuario-8 solo queda el último valor.",
+    "hora": "9:03:24 a. m."
+  },
+  {
+    "archivo": "32-mensajes-eventos-borrados.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Kafka UI: usuarios.eventos vacío tras el minuto",
+    "descripcion": "Los mensajes se borraron solos 130 s después de llegar, sin que nadie los leyera.",
+    "hora": "9:03:42 a. m."
+  },
+  {
+    "archivo": "33-consola-offsets.png",
+    "seccion": "Kafka · Actividad 5: retención (retention.ms=60000)",
+    "titulo": "Consola: primer offset = siguiente offset → 0 mensajes",
+    "descripcion": "En cada partición el primer offset que queda es igual al siguiente a escribir: no queda ningún mensaje retenido.",
+    "hora": "9:03:50 a. m."
+  }
+]

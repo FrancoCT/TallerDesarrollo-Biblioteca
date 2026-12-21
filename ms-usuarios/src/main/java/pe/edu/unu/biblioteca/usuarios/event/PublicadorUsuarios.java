@@ -54,9 +54,13 @@ public class PublicadorUsuarios {
             log.warn("No se pudo publicar {} del usuario {} (RabbitMQ no disponible): {}",
                     evento.tipo(), evento.usuCodigo(), e.getMessage());
         }
-        // Copia en Kafka (actividad 5). Los eventos cuenta.* NO se copian: llevan el código de verificación
+        // Copia en Kafka: historial de 1 minuto (actividad 5) y último estado de la cuenta (actividad 6).
+        // Los eventos cuenta.* NO se copian: llevan el código de verificación
         if (evento instanceof UsuarioEvento) {
-            kafka.publicar("usuario-" + evento.usuCodigo(), json.writeValueAsString(evento));
+            String clave = "usuario-" + evento.usuCodigo();
+            String valor = json.writeValueAsString(evento);
+            kafka.publicar(clave, valor);
+            kafka.publicarEstado(clave, valor);
         }
     }
 }

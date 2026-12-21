@@ -74,7 +74,7 @@ public class PublicadorEventos {
                 registrarFallo(evento.getCodigo(), "Mensaje sin cola de destino: " + correlacion.getReturned().getReplyText());
             } else {
                 registrarEnvio(evento.getCodigo());
-                kafka.publicar(evento.getPayload());   // actividad 5: copia en Kafka, solo si RabbitMQ lo confirmó
+                kafka.publicar(evento.getPayload());   // actividades 5 y 6: copia en Kafka, solo si RabbitMQ lo confirmó
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

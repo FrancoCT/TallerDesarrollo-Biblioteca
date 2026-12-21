@@ -43,6 +43,7 @@ class PublicadorUsuariosTest {
         ArgumentCaptor<String> json = ArgumentCaptor.forClass(String.class);
         verify(kafka).publicar(eq("usuario-3"), json.capture());   // misma clave -> misma partición
         assertThat(json.getValue()).contains("\"tipo\":\"USUARIO_ACTUALIZADO\"", "\"usuCodigo\":3");
+        verify(kafka).publicarEstado("usuario-3", json.getValue());   // actividad 6: mismo valor en el topic compactado
     }
 
     @Test
@@ -53,6 +54,7 @@ class PublicadorUsuariosTest {
         publicador().publicar(eventoDeLuis());
 
         verify(kafka).publicar(eq("usuario-3"), anyString());
+        verify(kafka).publicarEstado(eq("usuario-3"), anyString());
     }
 
     @Test

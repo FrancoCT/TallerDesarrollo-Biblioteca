@@ -190,6 +190,24 @@ services:
       mailpit:
         condition: service_started
 
+  # ---------- API Gateway (Spring Cloud Gateway): única puerta de entrada para clientes externos ----------
+  # Enruta a los 4 microservicios, valida el JWT en el borde, exige X-API-KEY en las rutas de ms-usuarios y ofrece el endpoint agregado
+  # /api/gateway/usuarios/{id}/perfil-completo. Sin depends_on: arranca aunque algún servicio esté apagado.
+  api-gateway:
+    <<: *ms
+    build: ./api-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      SERVICIOS_USUARIOS: http://ms-usuarios:8081
+      SERVICIOS_PRESTAMOS: http://ms-prestamos:8083
+      SERVICIOS_LIBROS: http://ms-libros:8082
+      SERVICIOS_NOTIFICACIONES: http://ms-notificaciones:8084
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:-clave2026}
+      # JWT Authorizer: valida en el borde los tokens que firma ms-usuarios (misma clave)
+      JWT_SECRETO: ${JWT_SECRETO:-biblioteca-unu-2026-clave-secreta-compartida-hs256}
+      JAVA_TOOL_OPTIONS: -Xmx256m
+
   # ---------- Portal web (nginx: archivos del portal + proxy /api/...) ----------
   portal:
     build: ./portal-web

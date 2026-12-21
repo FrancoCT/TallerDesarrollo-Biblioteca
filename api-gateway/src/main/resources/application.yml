@@ -1,0 +1,71 @@
+# API Gateway de la biblioteca: única puerta de entrada (puerto 8000) a los microservicios.
+server:
+  port: 8000
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Si un servicio no contesta, el gateway corta y responde en vez de quedarse colgado
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 10s
+          # 1. ENRUTAMIENTO: según la ruta de la URL, la petición va al microservicio correcto.
+          #    El cliente solo conoce el puerto 8000; las direcciones internas pueden cambiar sin tocarlo.
+          routes:
+            - id: ms-usuarios
+              uri: ${servicios.usuarios}
+              predicates:
+                - Path=/api/auth/**,/api/usuarios/**
+            - id: ms-prestamos
+              uri: ${servicios.prestamos}
+              predicates:
+                - Path=/api/prestamos/**
+            - id: ms-libros
+              uri: ${servicios.libros}
+              predicates:
+                - Path=/api/libros/**,/api/categorias/**
+            - id: ms-notificaciones
+              uri: ${servicios.notificaciones}
+              predicates:
+                - Path=/api/notificaciones/salud
+              filters:
+                - SetPath=/actuator/health   # ms-notificaciones no tiene API propia: solo su estado
+
+# Dirección de cada microservicio. En Docker se cambian por variables (SERVICIOS_USUARIOS=http://ms-usuarios:8081...)
+servicios:
+  usuarios: http://localhost:8081
+  prestamos: http://localhost:8083
+  libros: http://localhost:8082
+  notificaciones: http://localhost:8084
+
+gateway:
+  # 2. SEGURIDAD: cabecera obligatoria X-API-KEY en las rutas de ms-usuarios y en el endpoint agregado
+  api-key: ${GATEWAY_API_KEY:clave2026}
+  rutas-protegidas: /api/auth/**,/api/usuarios/**,/api/gateway/**
+  # 4. JWT AUTHORIZER (documento 12): todo /api/** exige un JWT válido salvo las rutas públicas
+  jwt:
+    secreto: ${JWT_SECRETO:biblioteca-unu-2026-clave-secreta-compartida-hs256}   # la misma clave con la que firma ms-usuarios
+    emisor: ms-usuarios
+    publicas: /api/auth/**,/api/notificaciones/salud
+    # Autorización por rol en el borde (RBAC): estas acciones solo las hace el bibliotecario
+    solo-bibliotecario: >-
+      GET /api/usuarios, GET /api/usuarios/codigo/**, PATCH /api/usuarios/*/estado, POST /api/usuarios/bibliotecarios,
+      GET /api/prestamos/vencidos, GET /api/prestamos/reportes/**, GET /api/prestamos/lector/**, GET /api/prestamos/recojo/**,
+      POST /api/prestamos/*/entrega, PUT /api/prestamos/*/devolucion,
+      POST /api/libros, PUT /api/libros/*, PATCH /api/libros/*/estado,
+      POST /api/categorias, PUT /api/categorias/*, PATCH /api/categorias/*/estado
+  # 3. AGREGACIÓN: tiempo máximo que se espera a cada servicio antes de degradar la respuesta
+  tiempo-espera: 3s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,gateway
+  endpoint:
+    gateway:
+      access: read-only   # GET /actuator/gateway/routes: tabla de rutas (solo lectura, sin modificarlas)

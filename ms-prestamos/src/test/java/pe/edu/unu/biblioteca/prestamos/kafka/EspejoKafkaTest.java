@@ -21,7 +21,7 @@ class EspejoKafkaTest {
     @Mock KafkaTemplate<String, String> kafka;
 
     private EspejoKafka espejo() {
-        return new EspejoKafka(kafka, JsonMapper.builder().build(), "prestamos.eventos");
+        return new EspejoKafka(kafka, JsonMapper.builder().build(), "prestamos.eventos", "prestamos.ejemplares");
     }
 
     @Test
@@ -41,6 +41,22 @@ class EspejoKafkaTest {
         espejo().publicar(payload);   // un fallo asíncrono solo se registra en el log
 
         verify(kafka).send("prestamos.eventos", "usuario-3", payload);
+    }
+
+    @Test
+    void losEjemplaresEnUsoTambienVanAlTopicCompactado() {   // actividad 6
+        when(kafka.send(anyString(), any(), anyString())).thenReturn(new CompletableFuture<>());
+        String ejemplares = "{\"eventoId\":\"e2\",\"tipo\":\"EJEMPLARES_ACTUALIZADOS\",\"libCodigo\":5,\"enUso\":1}";
+        String solicitud = "{\"eventoId\":\"e1\",\"tipo\":\"RESERVA_REGISTRADA\",\"usuCodigo\":3,\"libCodigo\":5}";
+
+        espejo().publicar(ejemplares);
+        espejo().publicar(solicitud);
+
+        verify(kafka).send("prestamos.eventos", "libro-5", ejemplares);
+        verify(kafka).send("prestamos.ejemplares", "libro-5", ejemplares);
+        verify(kafka).send("prestamos.eventos", "usuario-3", solicitud);
+        verify(kafka, never()).send(eq("prestamos.ejemplares"), any(), eq(solicitud));
+        assertThat(espejo().esEjemplares("no es json")).isFalse();
     }
 
     @Test
